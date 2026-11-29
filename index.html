@@ -120,7 +120,9 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const TODAY=ymd(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
+const why=e=>{const c=String(e&&(e.code||e.message)||'').replace(/^firestore\//,'');return c==='permission-denied'?' (권한 없음: 관리자 계정인지 확인)':c==='timeout'?' (인터넷이 느려요. 와이파이를 확인해 주세요)':c?` (${c})`:''};
+const limit=(p,ms=45000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),m.length>25?5000:2200)}
 // 에듀패밀리 측정 항목과 같게
 const FIT=[{k:'run',l:'10m 달리기',s:'10m',u:'초',low:true,lim:[1,20],d:2},{k:'jump',l:'제자리멀리뛰기',s:'멀리뛰기',u:'cm',lim:[10,350],d:0},{k:'situp',l:'윗몸일으키기',s:'윗몸',u:'회',lim:[1,150],d:0},{k:'moa',l:'모아뛰기',s:'모아',u:'회',lim:[1,500],d:0},{k:'alt',l:'번갈아뛰기',s:'번갈아',u:'회',lim:[1,500],d:0}];
 const FK=FIT.map(f=>f.k),FI=Object.fromEntries(FIT.map(f=>[f.k,f]));
@@ -829,7 +831,8 @@ function reportData(student,updatedAt){
 function reportPhotoSheet(target,audience=''){
   const group=Array.isArray(target);
   let remaining=group?target:S.students.filter(s=>s.id===target&&s.phone);
-  if(!remaining.length||busy)return;
+  if(busy){toast('다른 저장이 끝나는 중이에요. 잠시 뒤 다시 눌러 주세요');return}
+  if(!remaining.length){toast('보호자 번호가 등록된 원생이 없어요');return}
   const title=group?audience:remaining[0].name;
 
   const bg=sheet(`<h3>${esc(title)} ${group?'수업 스토리':'수련 사진'}</h3>
@@ -852,6 +855,7 @@ function reportPhotoSheet(target,audience=''){
   const retry=bg.querySelector('[data-retry-photo]');
   let uploading=false;
   let story;
+  let lastError;
   bg.addEventListener('click',event=>{if(uploading&&event.target===bg)event.stopImmediatePropagation()},true);
   async function upload(file){
     if(uploading||!isAdminPage())return;
@@ -868,10 +872,11 @@ function reportPhotoSheet(target,audience=''){
       const total=remaining.length;
       for(let offset=0;offset<total;offset+=4){
         const members=remaining.slice(offset,offset+4);
-        const results=await Promise.allSettled(members.map(student=>saveReportStory(student,story,group)));
+        const results=await Promise.allSettled(members.map(student=>limit(saveReportStory(student,story,group))));
         results.forEach((result,index)=>{
           if(result.status==='rejected'){
             console.error(result.reason);
+            lastError=result.reason;
             failed.push(members[index]);
           }
         });
@@ -887,11 +892,11 @@ function reportPhotoSheet(target,audience=''){
         toast(group?'학부모에게 수업 스토리를 올렸어요':'학부모 리포트에 사진을 올렸어요');
         return;
       }
-      status.textContent=`${remaining.length}명에게 사진을 올리지 못했어요. 이어서 다시 시도할 수 있어요.`;
+      status.textContent=`${remaining.length}명에게 사진을 올리지 못했어요${why(lastError)}. 이어서 다시 시도할 수 있어요.`;
       retry.classList.remove('hide');
     }catch(error){
       console.error(error);
-      status.textContent='사진을 준비하지 못했어요. 다른 사진을 선택해 주세요.';
+      status.textContent='사진을 준비하지 못했어요'+why(error)+'. 다른 사진을 선택해 주세요.';
     }finally{
       uploading=false;
       closeButton.disabled=retry.disabled=false;
@@ -1063,8 +1068,8 @@ async function publish(){
       for(const s of l.slice(i,i+200)){
         b.set(F.doc(db,'reports',await parentKey(s.name,s.phone)),reportData(s,now),{merge:true});
         b.set(F.doc(db,'students',s.id),{...Object.fromEntries(Object.entries(s).filter(([k])=>k!=='id')),publishedAt:now})}
-      await b.commit()}
-    l.forEach(s=>s.publishedAt=now);toast(`${l.length}명 리포트를 올렸어요`)}catch(e){console.error(e);toast('올리지 못했어요')}
+      await limit(b.commit())}
+    l.forEach(s=>s.publishedAt=now);toast(`${l.length}명 리포트를 올렸어요`)}catch(e){console.error(e);toast('올리지 못했어요'+why(e))}
   busy=false;renderAdmin()}
 const saveComment=(()=>{const t={};return(sid,val)=>{clearTimeout(t[sid]);t[sid]=setTimeout(async()=>{const s=S.students.find(x=>x.id===sid);if(!s||s.comment===val)return;s.comment=val;try{await F.updateDoc(F.doc(db,'students',sid),{comment:val})}catch(e){toast('한마디를 저장하지 못했어요')}},700)}})();
 
