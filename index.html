@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>이루다 성장 리포트</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap">
 <style>
 :root{--bg:#F8F4F0;--card:#fff;--ink:#2A2827;--muted:#7D7270;--line:#EDE3DF;--pri:#A01E2C;--pri-deep:#8E1623;--pri-soft:#F7E3E3;--rose:#B88A90;--ok:#1f9d55;--ok-soft:#e3f6ea;--warn:#e08a00;--warn-soft:#fff3dc;--bad:#d64545;--bad-soft:#fde8e8}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -13,14 +14,6 @@ header{position:sticky;top:0;z-index:5;background:#fff;color:var(--ink);padding:
 header h1{margin:0;font-size:1.02rem;flex:1;display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.02em}
 header h1 img{height:24px;width:auto}
 header button{background:var(--pri-soft);color:var(--pri);border:0;border-radius:8px;padding:6px 10px;font:inherit;font-size:.8rem;font-weight:700}
-.hero{text-align:center;margin:6px 0 18px}
-.hero .em{display:flex;align-items:center;gap:14px;justify-content:center}
-.hero .em:before,.hero .em:after{content:"";flex:1;max-width:70px;height:1.5px;background:var(--pri)}
-.hero img{height:64px}
-.hero .en{margin-top:12px;font-size:.7rem;font-weight:600;letter-spacing:.25em;color:var(--pri)}
-.hero h2{margin:4px 0 4px;font-size:1.45rem;font-weight:800;letter-spacing:-.03em}
-.hero h2 em{font-style:normal;color:var(--pri)}
-.hero p{margin:0;font-size:.85rem;color:var(--muted)}
 .up{color:var(--ok);font-weight:700}.fitrow{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.fitrow:last-child{border-bottom:0}
 .tel{color:var(--pri);font-weight:800}
 main{max-width:640px;margin:0 auto;padding:14px 14px 96px}
@@ -81,6 +74,67 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 svg text{font-family:inherit}
 .hide{display:none}
 .help details{border-bottom:1px solid var(--line);padding:10px 0}.help details:last-child{border-bottom:0}.help summary{font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between}.help summary:after{content:'＋';color:var(--pri)}.help details[open] summary:after{content:'－'}.help ol,.help ul{margin:8px 0 0;padding-left:1.3em;line-height:1.7;font-size:.9rem}.help li b{color:var(--pri)}.step{display:inline-block;background:var(--pri);color:#fff;border-radius:6px;font-size:.7rem;font-weight:700;padding:1px 6px;margin-right:6px;vertical-align:1px}
+/* ===== 2026-11-29 디자인 개편: 크림 지면 · 큰 활자 · 크림슨 한 가지 ===== */
+body{background:radial-gradient(900px 420px at 50% -120px,#fff 0%,var(--bg) 70%) no-repeat var(--bg);-webkit-font-smoothing:antialiased;word-break:keep-all}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+header{background:rgba(248,244,240,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:12px 18px}
+header button{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 13px}
+main{padding:18px 16px 104px}
+.card{border-radius:22px;padding:20px 18px;margin-bottom:14px;border:1px solid var(--line);box-shadow:0 18px 40px -30px rgba(80,20,25,.35)}
+.card h2{font-size:1.06rem;font-weight:800;letter-spacing:-.03em;margin-bottom:14px}
+.stat{border-radius:16px}.stat b{font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+input,select,textarea{border-radius:14px;padding:13px 14px}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 4px var(--pri-soft)}
+.btn{border-radius:999px;padding:13px 18px;letter-spacing:-.01em;transition:transform .15s ease-out,background .15s}
+.btn:active{transform:scale(.98)}
+.btn:not(.ghost):not(.danger):hover{background:var(--pri-deep)}
+.btn.sm{padding:8px 13px}
+.fab{padding:0}
+.seg{border-radius:999px;padding:4px}.seg button{border-radius:999px;padding:10px}
+nav{background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+nav button{padding:10px 0 9px;min-height:56px}
+nav button .ic svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sheet{border-radius:26px 26px 0 0}
+/* 리포트 머리 */
+.kid{position:relative;overflow:hidden;border-radius:28px;padding:22px 22px 24px;margin-bottom:14px;color:#fff;background:linear-gradient(150deg,#B3273A 0%,#8E1623 48%,#3C0A10 100%);box-shadow:0 26px 50px -28px rgba(110,15,28,.8)}
+.kid:after{content:"ERUDA";position:absolute;right:-.06em;bottom:-.2em;font-size:112px;font-weight:900;letter-spacing:-.06em;line-height:1;opacity:.09;pointer-events:none}
+.kid .top{display:flex;justify-content:space-between;font-size:.68rem;font-weight:600;letter-spacing:.22em;opacity:.75}
+.kid h2{margin:26px 0 8px;font-size:clamp(2.5rem,13vw,3.4rem);font-weight:900;letter-spacing:-.06em;line-height:1.05}
+.kid p{margin:0;font-size:.88rem;opacity:.85}
+.fitrow{padding:13px 0}
+.fb{line-height:1.85}
+@media (prefers-reduced-motion:no-preference){
+ @keyframes rise{from{opacity:0;transform:translateY(14px)}}
+ .kid,.kid~.card{animation:rise .7s cubic-bezier(.2,.7,.2,1) backwards}
+ .kid~.card:nth-of-type(2){animation-delay:.1s}
+ .kid~.card:nth-of-type(n+3){animation-delay:.18s}
+}
+/* ===== 첫 화면 (Agent Wave 구성: 검은 한 화면 · 큰 활자 · 영상 · 숫자 3개) ===== */
+body:has(.gate){background:#050304}
+body:has(.gate) header{display:none}
+body:has(.gate) main{max-width:none;padding:0}
+.gate{position:relative;overflow:hidden;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;background:radial-gradient(60% 40% at 50% 46%,#3d0b12,#050304 75%);isolation:isolate}
+.gate video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;mix-blend-mode:screen}
+.gate:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#050304cc,transparent 28%,transparent 60%,#050304 96%)}
+.gate .brand{display:flex;align-items:center;gap:10px;padding:20px 16px 0;font-size:.9rem;font-weight:700}
+.gate .brand img{height:34px;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 10px #ffffff55)}
+.gate .copy{margin:auto 0;padding:24px 16px}
+.gate h1{margin:18px 0 14px;font-family:"Nanum Myeongjo",serif;font-weight:800;line-height:1;letter-spacing:-.04em;font-size:clamp(2.1rem,9.5vw,4rem);filter:drop-shadow(0 3px 18px #000)}
+.gate h1 em{display:block;margin-top:.12em;padding:0 .08em .06em;font-style:normal;font-size:2.25em;line-height:1.08;background:linear-gradient(100deg,#b8862f 0%,#f6d98a 22%,#fffbe8 34%,#e9b95a 46%,#ff8a6a 62%,#f6d98a 80%,#b8862f 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px #ffb34766)}
+@media (prefers-reduced-motion:no-preference){@keyframes shine{from{background-position:100% 0}to{background-position:-150% 0}}.gate h1 em{animation:shine 4.5s linear infinite}}
+.gate p{margin:0 auto 26px;max-width:22em;font-size:.95rem;line-height:1.7;color:#d9d2d3}
+.gate .go{border:0;border-radius:999px;padding:16px 34px;font:inherit;font-weight:800;background:#fff;color:#14080a;cursor:pointer;box-shadow:0 0 40px #ff3b4d66}
+.gate .belts{width:min(100%,560px);padding:0 20px calc(26px + env(safe-area-inset-bottom))}
+.gate .strip{display:flex;gap:4px;align-items:flex-end;height:46px}
+.gate .strip i{flex:1;border-radius:3px;height:calc(12px + var(--i) * 3.4px)}
+.gate .strip i:last-child{box-shadow:0 0 0 1px #f6d98a,0 0 14px #f6d98a88}
+.gate .belts p{margin:12px 0 0;font-size:.76rem;color:#a99fa1}
+.door{background:var(--bg);border-radius:28px 28px 0 0;padding:26px 14px 60px}
+.door .login{margin:0 auto}
+@media (orientation:portrait){.gate video{inset:auto;left:50%;top:46%;width:172vw;height:auto;transform:translate(-50%,-50%);-webkit-mask-image:radial-gradient(closest-side,#000 78%,transparent);mask-image:radial-gradient(closest-side,#000 78%,transparent)}}
+@media (max-height:640px){.gate h1{font-size:2rem;margin:12px 0}.gate p{margin-bottom:16px}}
+@media (prefers-reduced-motion:reduce){.gate video{display:none}}
+@media (prefers-reduced-motion:no-preference){.gate .brand,.gate .copy>*,.gate .strip i{animation:rise .8s cubic-bezier(.2,.7,.2,1) backwards}.gate .copy>:nth-child(2){animation-delay:.12s}.gate .copy>:nth-child(3){animation-delay:.24s}.gate .strip i{animation-delay:calc(.5s + var(--i) * .09s)}}
 </style>
 <script>
 // 전각 숫자(０１０)로 입력돼도 보통 숫자로 바꿔 보여줌
@@ -130,7 +184,7 @@ const LOGO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASEAAAC0BAMAAAAp74dsAA
 // 이루다 띠 순서 (관장님 확인): 흰띠(무급·입관 시) → 8급 → 1급 → 국기원 심사(품·단)
 const BELT_ORDER=['흰띠(무급)','노랑띠(8급)','보라띠(7급)','파랑띠(6급)','주황띠(5급)','초록띠(4급)','밤띠(3급)','줄빨간띠(2급)','빨간띠(1급)','품띠','검정띠'];
 const BELT_SHORT={'흰띠(무급)':'흰','노랑띠(8급)':'노랑','보라띠(7급)':'보라','파랑띠(6급)':'파랑','주황띠(5급)':'주황','초록띠(4급)':'초록','밤띠(3급)':'밤','줄빨간띠(2급)':'줄빨강','빨간띠(1급)':'빨강','품띠':'품','검정띠':'검정'};
-const BELT_COLOR={'흰띠(무급)':'#FFFFFF','노랑띠(8급)':'#F2C94C','보라띠(7급)':'#8E5BC8','파랑띠(6급)':'#2F6FD0','주황띠(5급)':'#F08A24','초록띠(4급)':'#3E9B4F','밤띠(3급)':'#7A4A2A','줄빨간띠(2급)':'repeating-linear-gradient(90deg,#C62828 0 6px,#fff 6px 9px)','빨간띠(1급)':'#C62828','품띠':'linear-gradient(90deg,#C62828 50%,#222 50%)','검정띠':'#222'};
+const BELT_COLOR={'흰띠(무급)':'#FFFFFF','노랑띠(8급)':'#F2C94C','보라띠(7급)':'#8E5BC8','파랑띠(6급)':'#2F6FD0','주황띠(5급)':'#F08A24','초록띠(4급)':'#3E9B4F','밤띠(3급)':'#7A4A2A','줄빨간띠(2급)':'linear-gradient(#C62828 0 38%,#141414 38% 62%,#C62828 62%)','빨간띠(1급)':'#C62828','품띠':'linear-gradient(90deg,#C62828 50%,#222 50%)','검정띠':'#222'};
 const BELTS=['',...BELT_ORDER];
 const beltIdx=b=>BELT_ORDER.indexOf(b);
 const RED_IDX=BELT_ORDER.indexOf('빨간띠(1급)'); // 이 띠부터는 도장 승급 없음(국기원)
@@ -244,7 +298,7 @@ var pmode='login';
 function parentLogin(){
   setHeader(DOJO.name,false);$('#nav').classList.add('hide');
   const asAdmin=S.user&&!S.user.email.endsWith('@'+PARENT_DOMAIN);
-  $('#view').innerHTML=`<div class="login">${asAdmin?`<div class="banner">지금 이 기기는 <b>관리자</b>로 로그인되어 있어요. 학부모 화면을 확인하려면 아래에서 학부모 정보로 로그인하세요.<div class="row" style="margin-top:8px"><a class="btn sm grow" href="#admin" style="text-decoration:none">관리자 화면으로</a></div></div>`:''}<div class="hero"><div class="em"><img src="${LOGO}" alt="ERUDA"></div><div class="en">ERUDA TAEKWONDO</div><h2>우리 아이 <em>성장</em> 리포트</h2><p>태권도로 꿈을 이루다</p></div><div class="card">
+  $('#view').innerHTML=`<section class="gate"><video src="hero.mp4" autoplay muted loop playsinline aria-hidden="true"></video><div class="brand"><img src="${LOGO}" alt="">경희대 이루다 태권도</div><div class="copy"><h1>우리 아이<em>성장</em></h1><p>키와 몸무게, 체력 기록과 사범님 한마디를<br>매달 한 곳에서 확인하세요.</p><button class="go" id="goForm" type="button">우리 아이 리포트 보기</button></div><div class="belts"><div class="strip" aria-hidden="true">${BELT_ORDER.map((n,i)=>`<i style="background:${BELT_COLOR[n]};--i:${i}"></i>`).join('')}</div><p>흰띠에서 검정띠까지, 아이가 자라는 길</p></div></section><section class="door" id="door"><div class="login">${asAdmin?`<div class="banner">지금 이 기기는 <b>관리자</b>로 로그인되어 있어요. 학부모 화면을 확인하려면 아래에서 학부모 정보로 로그인하세요.<div class="row" style="margin-top:8px"><a class="btn sm grow" href="#admin" style="text-decoration:none">관리자 화면으로</a></div></div>`:''}<div class="card">
    <div class="seg"><button data-pm="login" class="${pmode==='login'?'on':''}">로그인</button><button data-pm="join" class="${pmode==='join'?'on':''}">처음 왔어요</button></div>
    <label>아이 이름</label><input id="pName" placeholder="예: 김다한" autocomplete="off">
    <label>보호자 휴대폰 번호 (도장에 등록한 번호)</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
@@ -252,7 +306,8 @@ function parentLogin(){
    ${pmode==='join'?'<label>비밀번호 확인</label><input id="pPw2" type="password" autocomplete="new-password">':''}
    <button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'비밀번호 만들고 보기':'리포트 보기'}</button>
    <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제가 있으면 아이마다 따로 만들어 주세요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
-  </div></div>`;
+  </div></div></section>`;
+  $('#goForm').onclick=()=>$('#door').scrollIntoView({behavior:'smooth'});
   $('#view').querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pmode=b.dataset.pm;parentLogin()});
   $('#pGo').onclick=async()=>{
     const name=$('#pName').value,phone=$('#pPhone').value,pw=$('#pPw').value;
@@ -277,7 +332,7 @@ function parentReport(){
   setHeader(DOJO.name,true);
   const nav=$('#nav');
   nav.classList.remove('hide');
-  nav.innerHTML='<button data-parent-tab="report"><span class="ic">📊</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">📸</span>수업 스토리</button>';
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>수업 스토리</button>`;
   let active='report';
   let report;
   let failed=false;
@@ -359,7 +414,7 @@ function reportHtml(r,stories){
   const fitRows=f?FIT.filter(x=>hv(f,x.k)).map(x=>{const df=fitDiff(recs,x.k);
     const ch=!df?'<span class="meta">첫 측정</span>':df.better>0?`<span class="up">▲ ${x.low?df.txt+' 빨라짐':df.txt}</span>`:df.raw===0?'<span class="meta">지난번과 같아요</span>':`<span class="meta">지난번 ${fmt(x.k,+f[x.k]-df.raw)}${x.u}</span>`;
     return`<div class="fitrow"><div class="grow"><b>${x.l}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join(''):'';
-  return`<div class="card"><div class="row"><div class="av">${esc(given(r.name))}</div><div class="grow"><div class="name">${esc(r.name)}</div><div class="meta">${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</div></div><div class="meta">업데이트<br>${esc((r.updatedAt||'').slice(0,10))}</div></div></div>
+  return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p></div>
   ${b?`<div class="stats"><div class="stat"><b>${b.h??'-'}</b><span>키 cm ${d(b,'h','cm')}</span></div><div class="stat"><b>${b.w??'-'}</b><span>몸무게 kg ${d(b,'w','kg')}</span></div><div class="stat"><b>${bmi(b)??'-'}</b><span>BMI</span></div></div>`:''}
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(r.feedback||'')}</div></div>
   ${reportStoriesHtml(stories,'수련 사진')}
@@ -388,7 +443,9 @@ async function adminStart(){
 async function loadAll(){
   const [s,r]=await Promise.all([F.getDocs(F.collection(db,'students')),F.getDocs(F.collection(db,'records'))]);
   S.students=s.docs.map(d=>({id:d.id,...d.data()}));S.records=r.docs.map(d=>({id:d.id,...d.data()}))}
-const TABS=[['students','👥','원생'],['belt','🥋','띠 관리'],['quick','⚡','측정 입력'],['report','📊','리포트'],['stories','📸','수업 스토리'],['help','❓','사용법']];
+const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const IC={chart:'M4 20V11M10 20V4M16 20v-6M3 20h18',photo:'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',people:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.9.9 3 2.9 3 5.5',belt:'M3 9h18v5H3zM10 9v5M14 9v5M10.5 14 8 21M13.5 14 16 21',pen:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01'};
+const TABS=[['students',icon(IC.people),'원생'],['belt',icon(IC.belt),'띠 관리'],['quick',icon(IC.pen),'측정 입력'],['report',icon(IC.chart),'리포트'],['stories',icon(IC.photo),'수업 스토리'],['help',icon(IC.help),'사용법']];
 function renderAdmin(){
   $('#nav').classList.remove('hide');
   $('#nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
@@ -654,6 +711,7 @@ function vReport(){
   const l=byCls(sorted());
   const pending=l.filter(s=>recsOf(s.id).length);
   return`${chips()}<div class="card"><h2>📊 학부모 리포트 올리기</h2>
+  <div class="stats">${[['올림',pending.filter(s=>s.publishedAt).length],['측정 기록 없음',l.length-pending.length],['번호 없음',l.filter(s=>!s.phone).length]].map(([k,n])=>`<div class="stat"><b>${n}</b><span>${k}</span></div>`).join('')}</div>
   <div class="note" style="margin-top:0">기록이 있는 ${pending.length}명의 리포트를 만들어 올려요. 학부모는 사이트 주소에서 아이 이름·번호·비밀번호로 자기 아이 것만 볼 수 있어요.</div>
   <button class="btn full" id="pub" style="margin-top:10px" ${busy||!pending.length?'disabled':''}>${busy?'올리는 중…':`${pending.length}명 리포트 올리기`}</button>
   <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button></div>
