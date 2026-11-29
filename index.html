@@ -235,11 +235,25 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .door .dsub{margin:0 0 20px;font-size:.95rem;line-height:1.7;color:var(--muted)}
 .door .back{display:block;margin-left:auto;border:1px solid #f6d98a55;border-radius:999px;background:none;color:#f9e6b0;font:inherit;font-weight:700;font-size:.85rem;padding:10px 16px;cursor:pointer}
 .swipe-hint{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;white-space:nowrap;border:1px solid #f6d98a88;border-radius:999px;background:#150d12ee;color:#f6f0f1;font:inherit;font-size:.9rem;padding:12px 20px;cursor:pointer;box-shadow:0 0 28px -6px #e0243f}
-.swipe-hint b{color:#f6d98a}
+.swipe-hint b{color:#f6d98a;margin-left:.3em}
 .promo{padding-bottom:90px}
 .promo .swipe-end{margin-top:40px;font-weight:800;color:#f6d98a}
 .gate .belts{padding-bottom:76px}
 @media (prefers-reduced-motion:no-preference){@keyframes slidein{from{opacity:0;transform:translateX(60px)}}body.at-door .door{animation:slidein .35s ease-out}.swipe-hint b{animation:nudge 1.6s ease-in-out infinite;display:inline-block}@keyframes nudge{50%{transform:translateX(-4px)}}}
+.promo .place{border-radius:26px;padding:30px 18px;border:1px solid #f6d98a66;background:radial-gradient(90% 80% at 50% 0%,#e0243f33,transparent),#150f14}
+.place strong{display:block;font-size:1.6rem;line-height:1.5;letter-spacing:-.03em}
+.place em{font-style:normal;color:#f6d98a;font-size:2rem}
+.promo .place p{margin-top:10px;color:#d9ced2}
+.promo .map{display:block;margin-top:14px;padding:18px;border-radius:999px;background:#03c75a;color:#fff;font-weight:900;font-size:1.15rem;text-decoration:none}
+.stage{margin-top:26px;border-radius:32px;overflow:hidden;background:#f4ebe8;box-shadow:0 0 60px -16px #f6d98a88}
+.stage img{display:block;width:100%;height:auto}
+.stage .brush{padding:26px 18px 6px}
+.vow{display:grid;grid-template-columns:40% 1fr;grid-template-rows:auto 1fr;column-gap:16px;padding:0 18px 0 0}
+.vow img{grid-row:1/3;width:100%;height:100%;min-height:190px;object-fit:cover;object-position:50% 20%;background:#f4ebe8}
+.vow h3{align-self:end;padding-top:20px;font-size:1.3rem}
+.promo .vow p{padding-bottom:20px;font-size:.98rem}
+.keep{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:.92rem;color:var(--ink);cursor:pointer}
+.keep input{width:20px;height:20px;padding:0;flex:none;accent-color:#e23a50}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -330,10 +344,11 @@ const SEASON=[[[3,4,5],'새 학기를 시작하는 봄이에요. 새 친구들 �
 const seasonLine=(m=new Date().getMonth()+1)=>SEASON.find(s=>s[0].includes(m))[1];
 // ---------- 홍보 영역 (사실 정보는 도장 안내 문서 기준) ----------
 const PROMO=`<div class="promo">
+<div class="stage"><img class="brush" src="logo-brush.webp" width="900" alt="경희대 이루다 태권도 Since 1984"><img src="c-punch.webp" width="760" height="950" loading="lazy" alt="주먹 지르기를 하는 이루다 태권도 캐릭터"></div>
 <section><h2>세 가지 약속</h2>
- <div class="vow" style="--c:#ff4d63"><i aria-hidden="true">挑</i><h3>도전과 자존감</h3><p>포기하지 않고 스스로 끝까지 해내는 성취를 경험해요.</p></div>
- <div class="vow" style="--c:#f6d98a"><i aria-hidden="true">禮</i><h3>예의와 바른 인성</h3><p>존중과 배려, 바른 인사가 몸에 배도록 가르칩니다.</p></div>
- <div class="vow" style="--c:#6d8cff"><i aria-hidden="true">健</i><h3>건강과 바른 성장</h3><p>기초체력과 바른 성장을 돕는 신체 훈련을 합니다.</p></div></section>
+ <div class="vow" style="--c:#ff4d63"><img src="c-kick.webp" loading="lazy" alt="옆차기 하는 캐릭터"><h3>도전과 자존감</h3><p>포기하지 않고 스스로 끝까지 해내는 성취를 경험해요.</p></div>
+ <div class="vow" style="--c:#f6d98a"><img src="c-stand.webp" loading="lazy" alt="바르게 선 캐릭터"><h3>예의와 바른 인성</h3><p>존중과 배려, 바른 인사가 몸에 배도록 가르칩니다.</p></div>
+ <div class="vow" style="--c:#6d8cff"><img src="c-guard.webp" loading="lazy" alt="겨루기 자세 캐릭터"><h3>건강과 바른 성장</h3><p>기초체력과 바른 성장을 돕는 신체 훈련을 합니다.</p></div></section>
 <section><h2>요일마다<br>새로운 수업</h2>
  <ol class="week">${[['월','손성도 박사 인성교육','#e23a50'],['화','파워점핑 줄넘기','#f08a24'],['수','브레인워크','#d9b13b'],['목','실전 겨루기와 발차기','#3e9b4f'],['금','레크레이션','#3f6fe0']].map(([d,t,c])=>`<li style="--c:${c}"><b>${d}</b><span>${t}</span></li>`).join('')}</ol>
  <p class="note2">월 · 수 · 금은 <em>품새 수련</em>을 함께 합니다</p></section>
@@ -346,11 +361,13 @@ const PROMO=`<div class="promo">
 <section><h2>안심 차량 운행</h2>
  <div class="schools"><b>금상초</b><b>단남초</b><b>하원초</b></div><p class="note2">인근 병설유치원 · 어린이집</p></section>
 <section class="history"><div class="year">1984</div><h2>40년 이상의 역사</h2><p>«학생 태권도»에서 시작해<br>지금의 «경희대 이루다 태권도»가 되었습니다.</p></section>
+<section class="way"><h2>오시는 길</h2>
+ <div class="place"><strong>금빛 그랑메종<br>4단지상가 <em>2층</em></strong><p>경기도 성남시 중원구 금광로 71</p></div>
+ <a class="map" href="https://map.naver.com/p/search/%EA%B2%BD%EA%B8%B0%EB%8F%84%20%EC%84%B1%EB%82%A8%EC%8B%9C%20%EC%A4%91%EC%9B%90%EA%B5%AC%20%EA%B8%88%EA%B4%91%EB%A1%9C%2071" target="_blank" rel="noopener">네이버 지도에서 길찾기</a></section>
 <section class="join"><h2>먼저 한 번<br>와 보세요</h2><p><b>1일 무료 체험</b> (예약제)<br><b>등록 시 도복 증정</b></p>
  <a class="go" href="tel:0317515812">031-751-5812</a>
- <p class="addr">경기도 성남시 중원구 금광로 71<br>금빛 그랑메종 4단지상가 2층</p>
  <p class="links"><a href="https://blog.naver.com/eruda_tk" target="_blank" rel="noopener">네이버 블로그</a><a href="https://www.instagram.com/eruda_tk/" target="_blank" rel="noopener">인스타그램</a></p></section>
-<p class="swipe-end">← 옆으로 밀면 학부모 로그인</p></div>
+</div>
 <button type="button" class="swipe-hint" data-door="1">← 옆으로 밀면 <b>학부모 로그인</b></button>`;
 
 // ---------- setup check ----------
@@ -391,7 +408,7 @@ function peerHtml(r,b){
     const edges=[0,...cuts,100],zones=words.map((w,i)=>`<i class="${i===1?'mid':''}" style="width:${edges[i+1]-edges[i]}%"></i>`).join('');
     const rank=q.p<1?'1번째 아래':q.p>99?'99번째 위':Math.round(q.p)+'번째';
     return`<div class="peer"><div class="row"><b class="grow">${label} ${esc(x)}${unit}</b><span class="tag ${ok?'A':'B'}">${words[n]}</span></div><div class="gauge">${zones}<em style="left:${Math.min(98,Math.max(2,q.p))}%"></em></div><div class="meta">또래 평균 ${q.mid.toFixed(1)}${unit} · 작은 쪽부터 100명 중 ${rank}</div></div>`}).join('');
-  return rows?`<div class="card"><h2>또래와 비교 <span class="meta">만 ${Math.floor(m/12)}세 ${m%12}개월 · ${esc(r.gender)}아</span></h2>${rows}<div class="note">질병관리청 2017 소아청소년 성장도표 기준이에요. 평균은 또래 가운데 값(50백분위), 키·몸무게의 평균 범위는 25~75번째예요.</div></div>`:''}
+  return rows?`<div class="card"><h2>또래와 비교 <span class="meta">만 ${Math.floor(m/12)}세 ${m%12}개월 · ${esc(r.gender)}아</span></h2>${rows}<div class="note">질병관리청 2017 소아청소년 성장도표 기준이에요. 평균은 또래 가운데 값(50백분위), 키·몸무게의 평균 범위는 25~75번째예요.</div></div>`:`<div class="card"><h2>또래와 비교</h2><div class="note">${!r.gender?'성별 정보가 없는 리포트예요. 도장에서 리포트를 다시 올리면 또래 평균과 비교해 보여 드려요.':'생년월일을 확인하면 또래 평균과 비교할 수 있어요 (만 2~18세). 도장에 말씀해 주세요.'}</div></div>`}
 
 // ---------- feedback (규칙 기반, 무료) ----------
 function weakItems(recs){
@@ -428,7 +445,7 @@ function feedback(st,recs){
 const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:false,search:''};
 let busy=false;
 function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout)}
-$('#logout').onclick=()=>{pmode='login';A.signOut(auth)};
+$('#logout').onclick=()=>{pmode='login';entered=false;A.signOut(auth)};
 const isAdminPage=()=>location.hash.startsWith('#admin');
 window.addEventListener('hashchange',()=>route());
 
@@ -442,7 +459,7 @@ async function route(){
     if(!u||u.email.endsWith('@'+PARENT_DOMAIN))return adminLogin();
     return adminStart();
   }
-  if(u&&u.email.endsWith('@'+PARENT_DOMAIN))return parentReport();
+  if(isParent()&&entered)return parentReport();
   return parentLogin();
 }
 
@@ -450,7 +467,10 @@ async function route(){
 // 학부모 화면
 // =====================================================================
 var pmode='login';
-function showDoor(on){if(document.body.classList.contains('at-door')===on)return;document.body.classList.toggle('at-door',on);window.scrollTo(0,0)}
+let entered=false; // 홍보 화면을 지나 안으로 들어갔는지 (앱을 새로 열면 항상 홍보 화면부터)
+const isParent=()=>!!S.user&&S.user.email.endsWith('@'+PARENT_DOMAIN);
+function showDoor(on){if(on&&isParent()){entered=true;document.body.classList.remove('at-door');window.scrollTo(0,0);route();return}
+  if(document.body.classList.contains('at-door')===on)return;document.body.classList.toggle('at-door',on);window.scrollTo(0,0)}
 function parentLogin(){
   setHeader(DOJO.name,false);$('#nav').classList.add('hide');
   const asAdmin=S.user&&!S.user.email.endsWith('@'+PARENT_DOMAIN);
@@ -460,9 +480,10 @@ function parentLogin(){
    <label>보호자 휴대폰 번호 (도장에 등록한 번호)</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
    <label>${pmode==='join'?'사용할 비밀번호 (6자리 이상)':'비밀번호'}</label><input id="pPw" type="password" ${pmode==='join'?'autocomplete="new-password"':'autocomplete="current-password"'}>
    ${pmode==='join'?'<label>비밀번호 확인</label><input id="pPw2" type="password" autocomplete="new-password">':''}
-   <button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'비밀번호 만들고 보기':'리포트 보기'}</button>
+   <label class="keep"><input type="checkbox" id="pKeep" checked> 아이디 기억 · 자동 로그인</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'비밀번호 만들고 보기':'리포트 보기'}</button>
    <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제가 있으면 아이마다 따로 만들어 주세요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
+  if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   $('#goForm').onclick=()=>showDoor(true);
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
   // 손가락으로 오른쪽→왼쪽: 로그인, 왼쪽→오른쪽: 도장 소개
@@ -470,6 +491,8 @@ function parentLogin(){
   $('#view').ontouchend=e=>{if(!$('#door'))return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
     if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.6)showDoor(dx<0)};
   $('#view').querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pmode=b.dataset.pm;parentLogin()});
+  // 이 기기에 이름·번호만 기억 (비밀번호는 저장하지 않음)
+  try{const m=JSON.parse(localStorage.getItem('erudaId'));if(m){$('#pName').value=m.name;$('#pPhone').value=m.phone}}catch(e){}
   $('#pGo').onclick=async()=>{
     const name=$('#pName').value,phone=$('#pPhone').value,pw=$('#pPw').value;
     if(!normName(name)||digits(phone).length<10){toast('아이 이름과 휴대폰 번호를 확인해 주세요');return}
@@ -477,7 +500,12 @@ function parentLogin(){
     if(pmode==='join'&&pw!==$('#pPw2').value){toast('비밀번호가 서로 달라요');return}
     const email=(await parentKey(name,phone))+'@'+PARENT_DOMAIN;
     $('#pGo').disabled=true;
+    const keep=$('#pKeep').checked;
+    entered=true;
     try{
+      try{keep?localStorage.setItem('erudaId',JSON.stringify({name,phone})):localStorage.removeItem('erudaId')}catch(e){}
+      // 체크하면 창을 닫아도 로그인 유지, 해제하면 창을 닫을 때 로그아웃
+      await A.setPersistence?.(auth,keep?A.browserLocalPersistence:A.browserSessionPersistence);
       if(pmode==='join')await A.createUserWithEmailAndPassword(auth,email,pw);
       else await A.signInWithEmailAndPassword(auth,email,pw);
     }catch(e){
@@ -493,7 +521,8 @@ function parentReport(){
   setHeader(DOJO.name,true);
   const nav=$('#nav');
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>수업 스토리</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>수업 스토리</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
+  nav.querySelector('[data-intro]').onclick=()=>{entered=false;route()};
   let active='report';
   let report;
   let failed=false;
@@ -571,7 +600,8 @@ function adminLogin(){
   $('#view').innerHTML=`<div class="login card"><h2>사범님 로그인</h2>
   <label>이메일</label><input id="aEm" type="email" autocomplete="username"><label>비밀번호</label><input id="aPw" type="password" autocomplete="current-password">
   <button class="btn full" id="aGo" style="margin-top:14px">로그인</button><div class="note">계정은 관장님이 Firebase 콘솔에서 만들어요.</div></div>`;
-  $('#aGo').onclick=async()=>{try{await A.signInWithEmailAndPassword(auth,$('#aEm').value.trim(),$('#aPw').value)}catch(e){toast('로그인하지 못했어요')}}}
+  try{$('#aEm').value=localStorage.getItem('erudaAdmin')||''}catch(e){}
+  $('#aGo').onclick=async()=>{try{localStorage.setItem('erudaAdmin',$('#aEm').value.trim());await A.setPersistence?.(auth,A.browserLocalPersistence);await A.signInWithEmailAndPassword(auth,$('#aEm').value.trim(),$('#aPw').value)}catch(e){toast('로그인하지 못했어요')}}}
 
 let loaded=false;
 async function adminStart(){
