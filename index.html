@@ -254,6 +254,7 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .promo .vow p{padding-bottom:20px;font-size:.98rem}
 .keep{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:.92rem;color:var(--ink);cursor:pointer}
 .keep input{width:20px;height:20px;padding:0;flex:none;accent-color:#e23a50}
+.cam{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#ffffff12;font-size:1.15rem;cursor:pointer}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -442,7 +443,7 @@ function feedback(st,recs){
   return L.join('\n')}
 
 // ---------- state ----------
-const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:false,search:''};
+const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:true,search:''};
 let busy=false;
 function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout)}
 $('#logout').onclick=()=>{pmode='login';entered=false;A.signOut(auth)};
@@ -800,7 +801,7 @@ function beltImportSheet(){
 function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
  <a class="btn ghost full" href="guide.html" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:6px">📘 사범님 설명서 열기 (폰 입력 방법)</a>
  <details open><summary><span><span class="step">매달</span>측정부터 리포트까지</span></summary><ol>
-  <li><b>측정하는 날 (사범님 폰)</b> — 측정 입력 탭 → 날짜 확인 → 부 선택 → "체력 항목도 입력" 체크 → 숫자 입력 → <b>한 번에 저장</b>. 안 잰 칸은 비워 두세요.</li>
+  <li><b>측정하는 날 (사범님 폰)</b> — 측정 입력 탭 → 날짜 확인 → 부 선택 → 숫자 입력 → <b>한 번에 저장</b>. 안 잰 칸은 비워 두세요.</li>
   <li><b>측정이 다 끝나면 (PC)</b> — 에듀 › 측정 데이터에서 <b>올릴 날짜 화면</b>을 열고 <b>빈문서 출력</b>으로 파일 받기 → 측정 입력 탭 맨 아래 "에듀에 올릴 엑셀 만들기"에서 그 파일 고르기 → 내려받아진 파일을 에듀 <b>엑셀파일 업로드</b>에 올리기.</li>
   <li><b>리포트 올리기</b> — 리포트 탭에서 아이별 피드백 확인 → 필요하면 <b>사범님 한마디</b> 적기 (자동 저장 · 원생 탭 › 아이 이름에서도 가능) → <b>리포트 올리기</b> 버튼.</li>
   <li><b>학부모 안내</b> — 리포트 탭 <b>학부모 공지 문구 복사</b> → 에듀 소식(공지)에 붙여넣기.</li></ol></details>
@@ -865,10 +866,9 @@ function vQuick(){
   const ex=sid=>S.records.find(r=>r.sid===sid&&r.date===S.qdate)||{};
   const cols=['h','w',...(S.qfit?FK:[])];const lab={h:'키',w:'몸무게',...Object.fromEntries(FIT.map(f=>[f.k,f.s]))};
   return`<input type="date" id="qDate" value="${S.qdate}" style="margin-bottom:10px">${chips()}
-  <label style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><input type="checkbox" id="qFit" ${S.qfit?'checked':''} style="width:auto"> 체력 항목도 입력 (10m·멀리뛰기·윗몸·모아·번갈아)</label>
-  <div class="card" style="overflow-x:auto"><div style="min-width:${S.qfit?600:0}px">
-   <div class="qhead"><div class="qname" style="flex:1;min-width:64px">이름</div>${cols.map(c=>`<div style="width:${c==='h'?74:64}px;text-align:center">${lab[c]||c}</div>`).join('')}</div>
-   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{};return`<div class="qrow"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}</div>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??'')}" style="width:${c==='h'?74:64}px">`).join('')}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
+  <div class="note" style="margin:0 0 8px">키·몸무게 옆으로 밀면 <b>체력 5종목</b> 칸이 있어요 (10m·멀리뛰기·윗몸·모아·번갈아).</div><div class="card" style="overflow-x:auto"><div style="min-width:${S.qfit?600:0}px">
+   <div class="qhead"><div class="qname" style="flex:1;min-width:64px">이름</div><div style="width:40px;text-align:center">사진</div>${cols.map(c=>`<div style="width:${c==='h'?74:64}px;text-align:center">${lab[c]||c}</div>`).join('')}</div>
+   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{};return`<div class="qrow"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}</div><button type="button" class="cam" data-cam="${s.id}" aria-label="${esc(s.name)} 측정기 화면 찍기">📷</button>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??'')}" style="width:${c==='h'?74:64}px">`).join('')}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
   </div></div>
   <button class="btn full" id="qSave" ${busy?'disabled':''}>${busy?'저장 중…':'한 번에 저장'}</button>
   <div class="note">키 cm · 몸무게 kg · 10m 초 · 멀리뛰기 cm · 윗몸·모아·번갈아 회. 안 잰 칸은 비워 두거나 0을 넣으세요. 잘못 넣은 숫자는 칸을 지우고 저장하면 지워져요. 같은 날짜 기록은 덮어써요. 저장 후 "리포트" 탭에서 학부모에게 올려주세요.</div>
@@ -1254,6 +1254,50 @@ async function exportEdu(file,month){
   ${dTxt?`<div class="card" style="background:var(--pri-soft);margin:12px 0 0;text-align:center"><div class="meta">이 파일은 에듀의</div><div style="font-size:1.4rem;font-weight:800;color:var(--pri)">${dTxt} 측정 데이터</div><div class="meta">화면에 올려야 해요. 날짜가 다르면 그 날짜에서 빈문서를 다시 받아 주세요.</div></div>`:''}
   ${miss.length?`<div class="banner" style="margin-top:10px">⚠️ 빈문서에 없어서 못 넣은 원생 ${miss.length}명: ${miss.slice(0,8).map(esc).join(', ')}${miss.length>8?' 외':''}<br>에듀에 등록된 이름·학생번호와 같은지 확인해 주세요.</div>`:''}
   <button class="btn full" style="margin-top:14px" onclick="this.closest('.sheet-bg').remove()">확인</button>`)}
+// ---------- 측정기 화면 사진 → 키·몸무게 (휴대폰 안에서 읽고, 사진은 저장·전송하지 않음) ----------
+// shortcut: 무료 글자 인식이라 틀릴 수 있어 항상 사람이 확인함. 실제 화면에서 자주 틀리면 AI 인식으로 교체
+const OCR_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js';
+let OCR;
+function readScale(text){
+  const t=String(text).replace(/(\d)\s*[.,·]\s*(\d)/g,'$1.$2');
+  const all=[...t.matchAll(/(\d{1,3}(?:\.\d{1,2})?)\s*(kg|cm|%)?/gi)].map(m=>({v:+m[1],u:(m[2]||'').toLowerCase(),dec:m[1].includes('.')})).filter(x=>x.u!=='%');
+  let h=all.find(x=>x.u==='cm'&&x.v>=50&&x.v<=220),w=all.find(x=>x.u==='kg'&&x.v>=5&&x.v<=150);
+  if(!h)h=all.filter(x=>x!==w&&x.dec&&x.v>=80&&x.v<=220).sort((a,b)=>b.v-a.v)[0];
+  if(!w)w=all.find(x=>x!==h&&x.dec&&x.v>=8&&x.v<=150);
+  return{h:h?h.v:'',w:w?w.v:''}}
+async function photoCanvas(file){ // 크기 맞추고 흑백으로, 어두운 화면(파란 액정)은 반전
+  const img=await createImageBitmap(file),k=Math.min(1,1400/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height),p=d.data;let sum=0;
+  for(let i=0;i<p.length;i+=4){const v=p[i]*.3+p[i+1]*.59+p[i+2]*.11;p[i]=p[i+1]=p[i+2]=v;sum+=v}
+  if(sum/(p.length/4)<120)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i];
+  g.putImageData(d,0,0);return c}
+function scalePhoto(sid){
+  const st=S.students.find(x=>x.id===sid);if(!st)return;
+  const pick=document.createElement('input');pick.type='file';pick.accept='image/*';pick.capture='environment';
+  pick.onchange=async()=>{const file=pick.files[0];if(!file)return;
+    const url=URL.createObjectURL(file);
+    const bg=sheet(`<h3>📷 ${esc(st.name)}</h3><img alt="측정기 화면 사진" style="display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:12px;background:#000">
+     <div class="note" id="camMsg" role="status">숫자를 읽는 중이에요… (처음에는 조금 걸려요)</div>
+     <div class="grid2"><div><label>키 (cm)</label><input type="number" inputmode="decimal" step="0.1" id="camH"></div><div><label>몸무게 (kg)</label><input type="number" inputmode="decimal" step="0.1" id="camW"></div></div>
+     <div class="row" style="margin-top:12px"><button class="btn ghost grow" id="camX">취소</button><button class="btn grow" id="camOk">확인하고 넣기</button></div>`);
+    const q=s=>bg.querySelector(s);q('img').src=url;
+    q('#camX').onclick=()=>bg.remove();
+    q('#camOk').onclick=()=>{let n=0;[['h','#camH',50,220],['w','#camW',5,150]].forEach(([k,id,lo,hi])=>{const v=q(id).value;if(v===''||+v<lo||+v>hi)return;
+        const el=document.querySelector(`[data-q="${sid}"][data-k="${k}"]`);if(el){el.value=v;n++}});
+      if(!n){toast('숫자를 확인해 주세요 (키 50~220, 몸무게 5~150)');return}
+      qDraft();bg.remove();toast(`${st.name} 칸에 넣었어요. 아래 "한 번에 저장"을 눌러 주세요`)};
+    try{
+      if(!OCR){const T=(await import(OCR_URL)).default;OCR=await T.createWorker('eng')}
+      const{data}=await OCR.recognize(await photoCanvas(file));const r=readScale(data.text);
+      if(!q('#camH').value)q('#camH').value=r.h;if(!q('#camW').value)q('#camW').value=r.w;
+      q('#camMsg').innerHTML=r.h&&r.w?'<b>사진과 숫자가 같은지 꼭 확인</b>한 뒤 넣어 주세요.':'숫자를 다 읽지 못했어요. 사진을 보고 직접 적어 주세요.';
+    }catch(e){console.error(e);q('#camMsg').textContent='자동으로 읽지 못했어요. 사진을 보고 직접 적어 주세요.'}
+  };
+  pick.click()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cam]');if(b)scalePhoto(b.dataset.cam)});
+
 function qDraft(){S.qd=S.qd||{};document.querySelectorAll('[data-q]').forEach(el=>{(S.qd[el.dataset.q]=S.qd[el.dataset.q]||{})[el.dataset.k]=el.value})}
 async function saveQuick(){
   qDraft();const ops=[],dels=[];let bad=0;const badMsg=[];const LAB={h:'키',w:'몸무게',...Object.fromEntries(FIT.map(f=>[f.k,f.l]))};
@@ -1352,7 +1396,6 @@ $('#view').addEventListener('change',e=>{
   if(e.target.id==='eduFile'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';return exportEdu(f,$('#eduMonth').value||TODAY.slice(0,7))}
   if(e.target.id==='bMonth'){S.bm=e.target.value||ym(new Date());S.bsel=new Set();return renderAdmin()}
   if(e.target.id==='qDate'){qDraft();S.qd={};S.qdate=e.target.value||TODAY;renderAdmin()}
-  if(e.target.id==='qFit'){qDraft();S.qfit=e.target.checked;renderAdmin()}
 });
 </script>
 </body>
