@@ -141,6 +141,8 @@ body:has(.gate) main{max-width:none;padding:0}
 .gauge em{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--pri);border:3px solid #fff;box-shadow:0 1px 6px #0005}
 </style>
 <script>
+// 보안 연결(https)에서만 로그인이 동작함
+if(location.protocol==='http:'&&!/^(localhost|127[.])/.test(location.hostname))location.replace('https:'+location.href.slice(5));
 // 전각 숫자(０１０)로 입력돼도 보통 숫자로 바꿔 보여줌
 const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace(/[^0-9-]/g,'');if(v!==t.value)t.value=v}};
 ['input','change','compositionend','blur'].forEach(ev=>document.addEventListener(ev,e=>toHalf(e.target),true));
