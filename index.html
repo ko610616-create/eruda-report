@@ -662,8 +662,8 @@ function reportHtml(r,stories){
 function adminLogin(){
   setHeader('관리자 로그인',false);$('#nav').classList.add('hide');
   $('#view').innerHTML=`<div class="login card"><h2>사범님 로그인</h2>
-  <label>아이디</label><input id="aEm" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label>비밀번호</label><input id="aPw" type="password" autocomplete="current-password">
-  <button class="btn full" id="aGo" style="margin-top:14px">로그인</button><button class="btn ghost full" id="aJoin" style="margin-top:8px">처음이에요 (지도진 가입 신청)</button><div class="note">처음이면 사용할 아이디(한글·영문·숫자 2자 이상, 띄어쓰기 없이)와 비밀번호(6자리 이상)를 적고 «처음이에요»를 눌러 주세요. 관장님 승인 후 이용할 수 있어요.</div></div>`;
+  <label>아이디</label><input id="aEm" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="본인 이름 (예: 홍길동)"><label>비밀번호</label><input id="aPw" type="password" autocomplete="current-password">
+  <button class="btn full" id="aGo" style="margin-top:14px">로그인</button><button class="btn ghost full" id="aJoin" style="margin-top:8px">처음이에요 (지도진 가입 신청)</button><div class="note">처음 가입할 때는 <b>아이디에 본인 이름</b>을 적어 주세요(띄어쓰기 없이). 아이디와 비밀번호(6자리 이상)를 적고 «처음이에요»를 눌러 주세요. 관장님 승인 후 이용할 수 있어요.</div></div>`;
   try{$('#aEm').value=localStorage.getItem('erudaAdmin')||''}catch(e){}
   $('#aJoin').onclick=async()=>{const em=$('#aEm').value.trim(),pw=$('#aPw').value;
     if(!validStaffId(em)){toast('아이디는 한글 2~9자 또는 영문·숫자 2~20자 (띄어쓰기 없이)');return}
@@ -678,7 +678,7 @@ async function adminStart(){
   setHeader('이루다 관리',true);
   if(!loaded){$('#view').innerHTML='<div class="empty">불러오는 중…</div>';
     try{await loadAll();await loadStaff();
-      S.myName='관장님';if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists())S.myName=d.data().name}catch(e){}}
+      S.myName='관장님';S.canHome=false;if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists()){S.myName=d.data().name;S.canHome=!!d.data().home}}catch(e){}}
       loaded=true;watchNotices()}catch(e){console.error(e);return staffGate()}}
   renderAdmin()}
 async function loadAll(){
@@ -694,7 +694,7 @@ function renderAdmin(){
   const active=document.activeElement&&document.activeElement.id,caret=active&&document.activeElement.selectionStart;
   document.body.classList.toggle('wide',S.tab==='quick');
   $('#view').innerHTML={notices:vNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
-  $('#bell').classList.remove('hide');$('#bell').classList.toggle('on',S.tab==='notices');noticeBadge();
+  $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.remove('hide');$('#bell').classList.toggle('on',S.tab==='notices');noticeBadge();
   if(S.tab==='stories')loadAdminStories();
   if(active==='search'){const s=$('#search');if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
 }
@@ -1386,7 +1386,7 @@ async function staffGate(){ // 권한이 없는 계정: 신청 / 승인 대기 �
   if(isAdminPage()===false||S.user!==u)return;
   setHeader('지도진',true);$('#nav').classList.add('hide');
   $('#view').innerHTML=`<div class="login card">${doc?`<h2>승인을 기다리고 있어요</h2><div class="note">${esc(doc.name||'')} 님의 신청이 접수됐어요. 관장님이 승인하면 이용할 수 있어요.</div><button class="btn full" id="stCheck" style="margin-top:14px">승인됐는지 다시 확인</button>`
-    :`<h2>지도진 가입 신청</h2><div class="note">아이디 ${esc(staffId(u.email))} 계정이에요. 성함을 적고 신청해 주세요.</div><label>성함</label><input id="stName" maxlength="20" autocomplete="name"><button class="btn full" id="stAsk" style="margin-top:14px">관장님께 신청하기</button>`}</div>`;
+    :`<h2>지도진 가입 신청</h2><div class="note">아이디 ${esc(staffId(u.email))} 계정이에요. 성함을 적고 신청해 주세요.</div><label>성함</label><input id="stName" maxlength="20" autocomplete="name" value="${esc(staffId(u.email).includes('@')?'':staffId(u.email))}"><button class="btn full" id="stAsk" style="margin-top:14px">관장님께 신청하기</button>`}</div>`;
   const c=$('#stCheck');if(c)c.onclick=()=>{loaded=false;adminStart()};
   const a=$('#stAsk');if(a)a.onclick=async()=>{const name=$('#stName').value.trim();if(!name){toast('성함을 적어 주세요');return}
     a.disabled=true;
@@ -1399,15 +1399,15 @@ function vStaff(){
   const l=[...(S.staff||[])].sort((a,b)=>(a.approved?1:0)-(b.approved?1:0)||String(a.name).localeCompare(String(b.name),'ko'));
   return`<div class="card"><h2>🧑‍🏫 지도진 계정</h2><div class="note" style="margin-top:0">지도진은 <b>이루다태권도.com/#admin</b> 에서 «처음이에요»로 가입 신청해요. 승인한 사람은 원생 정보·리포트·사진을 모두 보고 고치고 지울 수 있어요.</div></div>
   ${l.map(x=>`<div class="card"><div class="row"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${x.approved?'A':'B'}">${x.approved?'승인됨':'승인 대기'}</span></div><div class="meta">아이디 ${esc(staffId(x.email))}</div></div></div>
-    <div class="grid2" style="gap:8px;margin-top:10px">${x.approved?`<button class="btn ghost" data-st="off" data-id="${esc(x.id)}">승인 취소</button>`:`<button class="btn" data-st="on" data-id="${esc(x.id)}">승인</button>`}<button class="btn danger" data-st="del" data-id="${esc(x.id)}">삭제</button></div></div>`).join('')||'<div class="card empty">아직 가입 신청이 없어요.</div>'}`}
+    <div class="grid2" style="gap:8px;margin-top:10px">${x.approved?`<button class="btn ghost" data-st="off" data-id="${esc(x.id)}">승인 취소</button>`:`<button class="btn" data-st="on" data-id="${esc(x.id)}">승인</button>`}<button class="btn danger" data-st="del" data-id="${esc(x.id)}">삭제</button></div>${x.approved?`<button class="btn ghost full" style="margin-top:8px" data-st="home" data-id="${esc(x.id)}">«첫 화면» 버튼: ${x.home?'보임 ✓ (누르면 숨김)':'숨김 (누르면 보임)'}</button>`:''}</div>`).join('')||'<div class="card empty">아직 가입 신청이 없어요.</div>'}`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]');if(!b)return;
   const x=(S.staff||[]).find(s=>s.id===b.dataset.id);if(!x)return;const act=b.dataset.st;
   if(act==='on'&&!confirm(`${x.name} (아이디 ${staffId(x.email)}) 님을 승인할까요?\n원생 정보를 모두 볼 수 있게 돼요.`))return;
   if(act==='del'&&!confirm(`${x.name} 님의 신청·권한을 삭제할까요?`))return;
   b.disabled=true;
   try{const ref=F.doc(db,'staff',x.id);
-    if(act==='del')await F.deleteDoc(ref);else{const{id,...o}=x;await F.setDoc(ref,{...o,approved:act==='on'})}
-    await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':'삭제했어요')}
+    if(act==='del')await F.deleteDoc(ref);else{const{id,...o}=x;await F.setDoc(ref,act==='home'?{...o,home:!x.home}:{...o,approved:act==='on'})}
+    await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':act==='home'?'바꿨어요. 그 지도진이 다시 접속하면 적용돼요':'삭제했어요')}
   catch(err){console.error(err);toast('처리하지 못했어요'+why(err));b.disabled=false}});
 
 // ---------- 사범님이 학부모 화면 확인 (로그아웃 없이, 실제 올라간 리포트를 읽어서 보여줌) ----------
