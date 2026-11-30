@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="theme-color" content="#0a0609">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="이루다">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>이루다 성장 리포트</title>
 <meta name="description" content="성남 금광동 경희대 이루다 태권도. 1일 무료 체험, 등록 시 도복 증정. 문의 031-751-5812">
@@ -255,6 +259,7 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .keep{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:.92rem;color:var(--ink);cursor:pointer}
 .keep input{width:20px;height:20px;padding:0;flex:none;accent-color:#e23a50}
 .cam{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#ffffff12;font-size:1.15rem;cursor:pointer}
+.gate .install{margin-top:14px;border:0;background:none;color:#d9d2d3;font:inherit;font-size:.9rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:8px}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -371,6 +376,16 @@ const PROMO=`<div class="promo">
 </div>
 <button type="button" class="swipe-hint" data-door="1">← 옆으로 밀면 <b>학부모 로그인</b></button>`;
 
+// ---------- 홈 화면 설치 (앱처럼 쓰기) ----------
+let installEvent;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
+const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+async function installApp(){
+  if(installEvent){const ev=installEvent;installEvent=null;ev.prompt();return}
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent);
+  const bg=sheet(`<h3>📲 홈 화면에 설치하기</h3><ol style="line-height:2;padding-left:1.2em">${ios?'<li><b>사파리</b>로 이 주소를 열어요</li><li>아래 <b>공유</b> 버튼(네모에 화살표)을 눌러요</li><li><b>홈 화면에 추가</b>를 눌러요</li>':'<li><b>크롬</b>으로 이 주소를 열어요</li><li>오른쪽 위 <b>⋮</b> 메뉴를 눌러요</li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요</li>'}</ol><div class="note">카카오톡 안에서 열었다면 «다른 브라우저로 열기»를 먼저 눌러 주세요.</div><button class="btn full" style="margin-top:12px" data-ok>알겠어요</button>`);
+  bg.querySelector('[data-ok]').onclick=()=>bg.remove()}
+
 // ---------- setup check ----------
 if(!firebaseConfig.apiKey){
   $('#view').innerHTML=`<div class="card"><h2>설정이 필요해요</h2><div class="note">index.html 맨 위의 firebaseConfig에 Firebase 설정값을 넣어주세요.</div></div>`;
@@ -475,7 +490,7 @@ function showDoor(on){if(on&&isParent()){entered=true;document.body.classList.re
 function parentLogin(){
   setHeader(DOJO.name,false);$('#nav').classList.add('hide');
   const asAdmin=S.user&&!S.user.email.endsWith('@'+PARENT_DOMAIN);
-  $('#view').innerHTML=`<section class="gate"><video src="hero.mp4" autoplay muted loop playsinline aria-hidden="true"></video><div class="brand"><img src="${LOGO}" alt="">경희대 이루다 태권도</div><div class="copy"><h1>태권도로 꿈을<em>이루다</em></h1><p>아이가 스스로 해내는 기쁨을 배우는 곳.<br>성남 금광동 경희대 이루다 태권도입니다.</p><a class="go" href="tel:0317515812">1일 무료 체험 전화하기</a><br><button class="go sub" id="goForm" type="button">학부모 성장 리포트</button></div><div class="belts"><div class="strip" aria-hidden="true">${BELT_ORDER.map((n,i)=>`<i style="background:${BELT_COLOR[n]};--i:${i}"></i>`).join('')}</div><p>흰띠에서 검정띠까지, 아이가 자라는 길</p></div></section>${PROMO}<section class="door" id="door"><button type="button" class="back" data-door="0">도장 소개 보기 →</button><h2 class="dh">학부모 성장 리포트</h2><p class="dsub">아이 이름과 등록하신 번호로 들어오세요.<br>처음이면 «처음 왔어요»를 눌러 주세요.</p><div class="login">${asAdmin?`<div class="banner">지금 이 기기는 <b>관리자</b>로 로그인되어 있어요. 학부모 화면을 확인하려면 아래에서 학부모 정보로 로그인하세요.<div class="row" style="margin-top:8px"><a class="btn sm grow" href="#admin" style="text-decoration:none">관리자 화면으로</a></div></div>`:''}<div class="card">
+  $('#view').innerHTML=`<section class="gate"><video src="hero.mp4" autoplay muted loop playsinline aria-hidden="true"></video><div class="brand"><img src="${LOGO}" alt="">경희대 이루다 태권도</div><div class="copy"><h1>태권도로 꿈을<em>이루다</em></h1><p>아이가 스스로 해내는 기쁨을 배우는 곳.<br>성남 금광동 경희대 이루다 태권도입니다.</p><a class="go" href="tel:0317515812">1일 무료 체험 전화하기</a><br><button class="go sub" id="goForm" type="button">학부모 성장 리포트</button><br><button class="install" id="installBtn" type="button">📲 이루다 앱 설치</button></div><div class="belts"><div class="strip" aria-hidden="true">${BELT_ORDER.map((n,i)=>`<i style="background:${BELT_COLOR[n]};--i:${i}"></i>`).join('')}</div><p>흰띠에서 검정띠까지, 아이가 자라는 길</p></div></section>${PROMO}<section class="door" id="door"><button type="button" class="back" data-door="0">도장 소개 보기 →</button><h2 class="dh">학부모 성장 리포트</h2><p class="dsub">아이 이름과 등록하신 번호로 들어오세요.<br>처음이면 «처음 왔어요»를 눌러 주세요.</p><div class="login">${asAdmin?`<div class="banner">지금 이 기기는 <b>관리자</b>로 로그인되어 있어요. 학부모 화면을 확인하려면 아래에서 학부모 정보로 로그인하세요.<div class="row" style="margin-top:8px"><a class="btn sm grow" href="#admin" style="text-decoration:none">관리자 화면으로</a></div></div>`:''}<div class="card">
    <div class="seg"><button data-pm="login" class="${pmode==='login'?'on':''}">로그인</button><button data-pm="join" class="${pmode==='join'?'on':''}">처음 왔어요</button></div>
    <label>아이 이름</label><input id="pName" placeholder="예: 김다한" autocomplete="off">
    <label>보호자 휴대폰 번호 (도장에 등록한 번호)</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
@@ -486,6 +501,7 @@ function parentLogin(){
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   $('#goForm').onclick=()=>showDoor(true);
+  $('#installBtn').onclick=installApp;if(inApp())$('#installBtn').remove();
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
   // 손가락으로 오른쪽→왼쪽: 로그인, 왼쪽→오른쪽: 도장 소개
   let sx,sy;$('#view').ontouchstart=e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY};
