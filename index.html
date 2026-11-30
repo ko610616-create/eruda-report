@@ -131,10 +131,10 @@ body:has(.gate) main{max-width:none;padding:0}
 .gate p{margin:0 auto 26px;max-width:22em;font-size:.95rem;line-height:1.7;color:#d9d2d3}
 .gate .go{border:0;border-radius:999px;padding:16px 34px;font:inherit;font-weight:800;background:#fff;color:#14080a;cursor:pointer;box-shadow:0 0 40px #ff3b4d66}
 .gate .belts{width:min(100%,560px);padding:0 20px calc(26px + env(safe-area-inset-bottom))}
-.gate .strip{display:flex;gap:4px;align-items:flex-end;height:46px}
-.gate .strip i{flex:1;border-radius:3px;height:calc(12px + var(--i) * 3.4px)}
-.gate .strip i:last-child{box-shadow:0 0 0 1px #f6d98a,0 0 14px #f6d98a88}
-.gate .belts p{margin:12px 0 0;font-size:.76rem;color:#a99fa1}
+.gate .strip{display:flex;flex-direction:column;align-items:center;gap:10px}
+.gate .tier{display:flex;justify-content:center;gap:4px}
+.gate .strip i{display:block;font-style:normal}
+.gate .tier:first-child i{filter:drop-shadow(0 0 10px #f6d98a)}
 .door{background:var(--bg);border-radius:28px 28px 0 0;padding:26px 14px 60px}
 .door .login{margin:0 auto}
 @media (orientation:portrait){.gate video{inset:auto;left:50%;top:46%;width:172vw;height:auto;transform:translate(-50%,-50%);-webkit-mask-image:radial-gradient(closest-side,#000 78%,transparent);mask-image:radial-gradient(closest-side,#000 78%,transparent)}}
@@ -259,12 +259,13 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .keep{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:.92rem;color:var(--ink);cursor:pointer}
 .keep input{width:20px;height:20px;padding:0;flex:none;accent-color:#e23a50}
 .cam{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#ffffff12;font-size:1.15rem;cursor:pointer}
-.gate .install{margin-top:14px;border:0;background:none;color:#d9d2d3;font:inherit;font-size:.9rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:8px}
-.to-admin{position:fixed;top:12px;right:12px;z-index:9;border:1px solid #f6d98a88;border-radius:999px;background:#150d12ee;color:#f9e6b0;font-weight:700;font-size:.82rem;padding:9px 14px;text-decoration:none}
-body.at-door .to-admin{top:auto;bottom:12px}
 .peek{width:100%;max-width:640px;height:100%;max-height:100%;margin:auto;border:0;padding:0 14px 30px;background:var(--bg);color:var(--ink)}
 .peekbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 0;background:var(--bg)}
 .gate .brand{user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.belt{display:block;flex:none}
+.kid .belt{position:absolute;right:18px;bottom:18px;z-index:1;filter:drop-shadow(0 4px 8px #0008)}
+.installTop{position:sticky;top:64px;z-index:4;display:block;width:calc(100% - 28px);max-width:612px;margin:12px auto 0;padding:16px;border:0;border-radius:20px;font:inherit;font-weight:900;font-size:1.15rem;color:#2a1a04;background:linear-gradient(100deg,#f6d98a,#fff3c4,#f6d98a);box-shadow:0 8px 24px -8px #000,0 0 24px -8px #f6d98a;cursor:pointer}
+.pct{margin:2px 0 3px;font-size:.98rem}.pct b{color:#f6d98a}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -317,6 +318,16 @@ const LOGO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASEAAAC0BAMAAAAp74dsAA
 const BELT_ORDER=['흰띠(무급)','노랑띠(8급)','보라띠(7급)','파랑띠(6급)','주황띠(5급)','초록띠(4급)','밤띠(3급)','줄빨간띠(2급)','빨간띠(1급)','품띠','검정띠'];
 const BELT_SHORT={'흰띠(무급)':'흰','노랑띠(8급)':'노랑','보라띠(7급)':'보라','파랑띠(6급)':'파랑','주황띠(5급)':'주황','초록띠(4급)':'초록','밤띠(3급)':'밤','줄빨간띠(2급)':'줄빨강','빨간띠(1급)':'빨강','품띠':'품','검정띠':'검정'};
 const BELT_COLOR={'흰띠(무급)':'#FFFFFF','노랑띠(8급)':'#F2C94C','보라띠(7급)':'#8E5BC8','파랑띠(6급)':'#2F6FD0','주황띠(5급)':'#F08A24','초록띠(4급)':'#3E9B4F','밤띠(3급)':'#7A4A2A','줄빨간띠(2급)':'linear-gradient(#C62828 0 38%,#141414 38% 62%,#C62828 62%)','빨간띠(1급)':'#C62828','품띠':'linear-gradient(90deg,#C62828 50%,#222 50%)','검정띠':'#222'};
+// 묶은 띠 모양 그림. 줄빨간띠는 가운데 검은 줄, 품띠는 위 빨강·아래 검정
+function beltSvg(name,w=56){
+  if(!BELT_COLOR[name])name=BELT_ORDER.find(x=>x.startsWith(name+'('));
+  if(!BELT_COLOR[name])return'';
+  const stripe=name==='줄빨간띠(2급)',poom=name==='품띠';
+  const base=stripe||poom?'#C62828':name==='검정띠'?'#161616':BELT_COLOR[name];
+  const line=`stroke="${name==='검정띠'?'#f6d98a':'rgba(255,255,255,.45)'}" stroke-width="1" stroke-linejoin="round"`;
+  const mid=stripe?'<path d="M3 16.5H61M30 20L21.5 37.5M34 20L42.5 37.5" stroke="#141414" stroke-width="3" fill="none"/>':
+    poom?'<path d="M3 16h58v5H3zM31 21L25 39L19 38zM33 21L45 38L39 39z" fill="#161616"/>':'';
+  return`<svg class="belt" width="${w}" height="${Math.round(w*42/64)}" viewBox="0 0 64 42" role="img" aria-label="${name}"><g fill="${base}" ${line}><rect x="2" y="11" width="60" height="11" rx="3"/><path d="M28 19L17 37L25 40L35 22z"/><path d="M36 19L47 37L39 40L29 22z"/></g>${mid}<rect x="25" y="8" width="14" height="16" rx="4" fill="${base}" ${line}/>${stripe?'<path d="M26 16H38" stroke="#141414" stroke-width="3"/>':poom?'<path d="M26 16h12v7H26z" fill="#161616"/>':''}<path d="M29 9L35 23" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/></svg>`}
 const BELTS=['',...BELT_ORDER];
 const beltIdx=b=>BELT_ORDER.indexOf(b);
 const RED_IDX=BELT_ORDER.indexOf('빨간띠(1급)'); // 이 띠부터는 도장 승급 없음(국기원)
@@ -393,6 +404,19 @@ async function installApp(){
   const bg=sheet(`<h3>📲 홈 화면에 설치하기</h3><ol style="line-height:2;padding-left:1.2em">${ios?'<li><b>사파리</b>로 이 주소를 열어요</li><li>아래 <b>공유</b> 버튼(네모에 화살표)을 눌러요</li><li><b>홈 화면에 추가</b>를 눌러요</li>':'<li><b>크롬</b>으로 이 주소를 열어요</li><li>오른쪽 위 <b>⋮</b> 메뉴를 눌러요</li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요</li>'}</ol><div class="note">카카오톡 안에서 열었다면 «다른 브라우저로 열기»를 먼저 눌러 주세요.</div><button class="btn full" style="margin-top:12px" data-ok>알겠어요</button>`);
   bg.querySelector('[data-ok]').onclick=()=>bg.remove()}
 
+window.addEventListener('appinstalled',()=>{try{localStorage.setItem('erudaInstalled','1')}catch(e){}document.querySelector('#installTop')?.remove()});
+// 앱으로 열었거나 설치한 기기는 안 띄움. 브라우저가 '설치 가능'이라고 하면(지웠다면) 다시 띄움
+const needInstall=()=>{if(inApp())return false;try{return!!installEvent||!localStorage.getItem('erudaInstalled')}catch(e){return true}};
+function installPromo(){ // 위쪽 버튼은 설치 전까지 계속, 팝업은 이 기기에서 처음 한 번만
+  document.querySelector('#installTop')?.remove();
+  if(!needInstall())return;
+  const top=document.createElement('button');top.type='button';top.id='installTop';top.className='installTop';top.textContent='📲 이루다 앱 설치하기';top.onclick=installApp;
+  $('#view').before(top);
+  try{if(localStorage.getItem('erudaAsked'))return;localStorage.setItem('erudaAsked','1')}catch(e){}
+  const bg=sheet(`<h3>📲 이루다 앱을 설치해 주세요</h3><div class="note" style="margin-top:0">바탕화면의 이루다 아이콘으로 우리 아이 리포트와 수업 사진을 바로 볼 수 있어요.</div><button class="btn full" style="margin-top:14px;font-size:1.1rem" data-in>앱 설치하기</button><button class="btn ghost full" style="margin-top:8px" data-later>다음에 할게요</button>`);
+  bg.querySelector('[data-later]').onclick=()=>bg.remove();
+  bg.querySelector('[data-in]').onclick=()=>{bg.remove();installApp()}}
+
 // ---------- setup check ----------
 if(!firebaseConfig.apiKey){
   $('#view').innerHTML=`<div class="card"><h2>설정이 필요해요</h2><div class="note">index.html 맨 위의 firebaseConfig에 Firebase 설정값을 넣어주세요.</div></div>`;
@@ -429,8 +453,9 @@ function peerHtml(r,b){
    .map(([label,x,kind,unit,cuts,words])=>{const q=peer(kind,r.gender,m,+x);if(!q)return'';
     const n=cuts.filter((c,i)=>i===0?q.p>=c:cuts.length===2?q.p>c:q.p>=c).length,ok=n===1;
     const edges=[0,...cuts,100],zones=words.map((w,i)=>`<i class="${i===1?'mid':''}" style="width:${edges[i+1]-edges[i]}%"></i>`).join('');
+    const gap=Math.round((x-q.mid)/q.mid*1000)/10;
     const rank=q.p<1?'1번째 아래':q.p>99?'99번째 위':Math.round(q.p)+'번째';
-    return`<div class="peer"><div class="row"><b class="grow">${label} ${esc(x)}${unit}</b><span class="tag ${ok?'A':'B'}">${words[n]}</span></div><div class="gauge">${zones}<em style="left:${Math.min(98,Math.max(2,q.p))}%"></em></div><div class="meta">또래 평균 ${q.mid.toFixed(1)}${unit} · 작은 쪽부터 100명 중 ${rank}</div></div>`}).join('');
+    return`<div class="peer"><div class="row"><b class="grow">${label} ${esc(x)}${unit}</b><span class="tag ${ok?'A':'B'}">${words[n]}</span></div><div class="gauge">${zones}<em style="left:${Math.min(98,Math.max(2,q.p))}%"></em></div><div class="pct">${gap===0?`또래 평균과 같아요`:`또래 평균보다 <b>${Math.abs(gap).toFixed(1)}% ${gap>0?'위':'아래'}</b>`}</div><div class="meta">또래 평균 ${q.mid.toFixed(1)}${unit} · 작은 쪽부터 100명 중 ${rank}</div></div>`}).join('');
   return rows?`<div class="card"><h2>또래와 비교 <span class="meta">만 ${Math.floor(m/12)}세 ${m%12}개월 · ${esc(r.gender)}아</span></h2>${rows}<div class="note">질병관리청 2017 소아청소년 성장도표 기준이에요. 평균은 또래 가운데 값(50백분위), 키·몸무게의 평균 범위는 25~75번째예요.</div></div>`:`<div class="card"><h2>또래와 비교</h2><div class="note">${!r.gender?'성별 정보가 없는 리포트예요. 도장에서 리포트를 다시 올리면 또래 평균과 비교해 보여 드려요.':'생년월일을 확인하면 또래 평균과 비교할 수 있어요 (만 2~18세). 도장에 말씀해 주세요.'}</div></div>`}
 
 // ---------- feedback (규칙 기반, 무료) ----------
@@ -469,7 +494,7 @@ const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',
 let busy=false;
 function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!isAdminPage())}
 $('#home').onclick=()=>{entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
-$('#logout').onclick=()=>{pmode='login';entered=false;loaded=false;S.owner=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#logout').onclick=()=>{stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;loaded=false;S.owner=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>location.hash.startsWith('#admin');
 window.addEventListener('hashchange',()=>route());
 
@@ -497,8 +522,7 @@ function showDoor(on){if(on&&isParent()){entered=true;document.body.classList.re
   if(document.body.classList.contains('at-door')===on)return;document.body.classList.toggle('at-door',on);window.scrollTo(0,0)}
 function parentLogin(){
   setHeader(DOJO.name,false);$('#nav').classList.add('hide');
-  const asAdmin=S.user&&!S.user.email.endsWith('@'+PARENT_DOMAIN);
-  $('#view').innerHTML=`<section class="gate"><video src="hero.mp4" autoplay muted loop playsinline aria-hidden="true"></video><div class="brand"><img src="${LOGO}" alt="">경희대 이루다 태권도</div><div class="copy"><h1>태권도로 꿈을<em>이루다</em></h1><p>아이가 스스로 해내는 기쁨을 배우는 곳.<br>성남 금광동 경희대 이루다 태권도입니다.</p><a class="go" href="tel:0317515812">1일 무료 체험 전화하기</a><br><button class="go sub" id="goForm" type="button">학부모 성장 리포트</button><br><button class="install" id="installBtn" type="button">📲 이루다 앱 설치</button></div><div class="belts"><div class="strip" aria-hidden="true">${BELT_ORDER.map((n,i)=>`<i style="background:${BELT_COLOR[n]};--i:${i}"></i>`).join('')}</div><p>흰띠에서 검정띠까지, 아이가 자라는 길</p></div></section>${PROMO}<section class="door" id="door"><button type="button" class="back" data-door="0">도장 소개 보기 →</button><h2 class="dh">학부모 성장 리포트</h2><p class="dsub">아이 이름과 등록하신 번호로 들어오세요.<br>처음이면 «처음 왔어요»를 눌러 주세요.</p><div class="login">${asAdmin?`<div class="banner">지금 이 기기는 <b>관리자</b>로 로그인되어 있어요. 학부모 화면을 확인하려면 아래에서 학부모 정보로 로그인하세요.<div class="row" style="margin-top:8px"><a class="btn sm grow" href="#admin" style="text-decoration:none">관리자 화면으로</a></div></div>`:''}<div class="card">
+  $('#view').innerHTML=`<section class="gate"><video src="hero.mp4" autoplay muted loop playsinline aria-hidden="true"></video><div class="brand"><img src="${LOGO}" alt="">경희대 이루다 태권도</div><div class="copy"><h1>태권도로 꿈을<em>이루다</em></h1><p>아이가 스스로 해내는 기쁨을 배우는 곳.<br>성남 금광동 경희대 이루다 태권도입니다.</p><a class="go" href="tel:0317515812">1일 무료 체험 전화하기</a><br><button class="go sub" id="goForm" type="button">학부모 성장 리포트</button></div><div class="belts"><div class="strip">${[[10],[8,9],[5,6,7],[0,1,2,3,4]].map(row=>`<div class="tier">${row.map(i=>`<i style="--i:${i}">${beltSvg(BELT_ORDER[i],66)}</i>`).join('')}</div>`).join('')}</div></div></section>${PROMO}<section class="door" id="door"><button type="button" class="back" data-door="0">도장 소개 보기 →</button><h2 class="dh">학부모 성장 리포트</h2><p class="dsub">아이 이름과 등록하신 번호로 들어오세요.<br>처음이면 «처음 왔어요»를 눌러 주세요.</p><div class="login"><div class="card">
    <div class="seg"><button data-pm="login" class="${pmode==='login'?'on':''}">로그인</button><button data-pm="join" class="${pmode==='join'?'on':''}">처음 왔어요</button></div>
    <label>아이 이름</label><input id="pName" placeholder="예: 김다한" autocomplete="off">
    <label>보호자 휴대폰 번호 (도장에 등록한 번호)</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
@@ -508,11 +532,9 @@ function parentLogin(){
    <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제가 있으면 아이마다 따로 만들어 주세요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
-  if(asAdmin)$('#view').insertAdjacentHTML('beforeend','<a class="to-admin" href="#admin">← 사범님 화면</a>');
   // 지도진 입구(숨김): 맨 위 엠블럼을 3초 안에 5번 누르면 지도진 로그인
   let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];location.hash='#admin'}};
   $('#goForm').onclick=()=>showDoor(true);
-  $('#installBtn').onclick=installApp;if(inApp())$('#installBtn').remove();
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
   // 손가락으로 오른쪽→왼쪽: 로그인, 왼쪽→오른쪽: 도장 소개
   let sx,sy;$('#view').ontouchstart=e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY};
@@ -547,9 +569,11 @@ function parentLogin(){
 
 function parentReport(){
   setHeader(DOJO.name,true);
+  installPromo();
   const nav=$('#nav');
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>수업 스토리</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>수업 스토리</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button><button data-notice><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button>`;
+  nav.querySelector('[data-notice]').onclick=()=>noticeSheet(report&&report.name);
   nav.querySelector('[data-intro]').onclick=()=>{entered=false;route()};
   let active='report';
   let report;
@@ -597,6 +621,7 @@ function parentReport(){
   });
   stopParentReport=()=>{
     unsubscribe();
+    document.querySelector('#installTop')?.remove();
     clearTimeout(expiryTimer);
   };
 }
@@ -609,7 +634,7 @@ function reportHtml(r,stories){
   const fitRows=f?FIT.filter(x=>hv(f,x.k)).map(x=>{const df=fitDiff(recs,x.k);
     const ch=!df?'<span class="meta">첫 측정</span>':df.better>0?`<span class="up">▲ ${x.low?df.txt+' 빨라짐':df.txt}</span>`:df.raw===0?'<span class="meta">지난번과 같아요</span>':`<span class="meta">지난번 ${fmt(x.k,+f[x.k]-df.raw)}${x.u}</span>`;
     return`<div class="fitrow"><div class="grow"><b>${x.l}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join(''):'';
-  return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p></div>
+  return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p>${r.belt?beltSvg(r.belt,84):''}</div>
   ${b?`<div class="stats"><div class="stat"><b>${b.h??'-'}</b><span>키 cm ${d(b,'h','cm')}</span></div><div class="stat"><b>${b.w??'-'}</b><span>몸무게 kg ${d(b,'w','kg')}</span></div><div class="stat"><b>${bmi(b)??'-'}</b><span>BMI</span></div></div>`:''}
   ${b?peerHtml(r,b):''}
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(recs.length?feedback({name:r.name,commentBy:r.commentBy,comment:r.comment??String(r.feedback||'').split('사범님 한마디: ')[1]},recs):r.feedback||'')}</div></div>
@@ -643,7 +668,7 @@ async function adminStart(){
   if(!loaded){$('#view').innerHTML='<div class="empty">불러오는 중…</div>';
     try{await loadAll();await loadStaff();
       S.myName='관장님';if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists())S.myName=d.data().name}catch(e){}}
-      loaded=true}catch(e){console.error(e);return staffGate()}}
+      loaded=true;watchNotices()}catch(e){console.error(e);return staffGate()}}
   renderAdmin()}
 async function loadAll(){
   const [s,r]=await Promise.all([F.getDocs(F.collection(db,'students')),F.getDocs(F.collection(db,'records'))]);
@@ -657,7 +682,7 @@ function renderAdmin(){
   $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin()});
   const active=document.activeElement&&document.activeElement.id,caret=active&&document.activeElement.selectionStart;
   document.body.classList.toggle('wide',S.tab==='quick');
-  $('#view').innerHTML={students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
+  $('#view').innerHTML=(S.tab==='students'?vNotices():'')+{students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
   if(S.tab==='stories')loadAdminStories();
   if(active==='search'){const s=$('#search');if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
 }
@@ -701,8 +726,8 @@ function vBelt(){
    <div class="note">심사에서 떨어진 원생은 고른 뒤 이름을 한 번 더 눌러 빼면 돼요.</div></div>
   ${BELT_ORDER.map(b=>{const l=withBelt.filter(x=>x.belt===b).sort((a,c)=>b==='품띠'?((+a.poom||9)-(+c.poom||9)||(+c.pg||0)-(+a.pg||0)||(a.name||'').localeCompare(c.name||'','ko')):(a.name||'').localeCompare(c.name||'','ko'));if(!l.length&&beltIdx(b)>RED_IDX)return'';
     if(b==='빨간띠(1급)'){const k=S.students.filter(isKuk).sort((a,c)=>(a.name||'').localeCompare(c.name||'','ko'));
-      return`<div class="card" style="padding:12px;border:2px dashed #C62828;background:var(--pri-soft)"><div class="row" style="margin-bottom:6px"><span style="width:34px;height:12px;border-radius:3px;background:${BELT_COLOR[b]};flex:none"></span><b class="grow">🎖 국기원 심사 대상</b><span class="meta">${k.length}명</span></div>${k.map(x=>(isPoom(x)?chip(x):chip(x).replace('</button>',x.belt==='빨간띠(1급)'?'</button>':` <span class="meta">(${esc(BELT_SHORT[x.belt]||'띠 없음')})</span></button>`))).join('')||'<span class="meta">없음</span>'}<div class="note">빨간띠(1급)는 자동으로 들어오고, 그 밖의 원생은 이름을 골라 <b>🎖 국기원 대상 추가</b>로 넣어요. 품·단을 받으면 원생 탭에서 띠를 바꾸고 <b>국기원 대상 빼기</b>를 눌러 주세요.</div></div>`}
-    return`<div class="card" style="padding:12px"><div class="row" style="margin-bottom:6px"><span style="width:34px;height:12px;border-radius:3px;background:${BELT_COLOR[b]};border:1px solid #0002;flex:none"></span><b class="grow">${b}</b><span class="meta">${l.length}명</span><button class="btn ghost sm" data-ball="${b}">모두 고르기</button></div>${l.map(chip).join('')||'<span class="meta">없음</span>'}${b==='품띠'?`<div class="note">유품자는 품 안에서 급수가 올라가요: 1품 12급→1급 · 2품 24급→1급 · 3품 36급→1급 · 4품 48급→1급. <b>한 단계 승급</b>을 누르면 급이 하나 올라가고(띠 주문에는 안 들어감), 1급이 되면 국기원 심사 대상으로 가요. 품·급은 원생 창에서 넣어요.${l.some(x=>!isPoom(x))?` <b style="color:var(--bad)">품이 안 정해진 원생 ${l.filter(x=>!isPoom(x)).length}명</b>`:''}</div>`:''}</div>`}).join('')}
+      return`<div class="card" style="padding:12px;border:2px dashed #C62828;background:var(--pri-soft)"><div class="row" style="margin-bottom:6px">${beltSvg(b,44)}<b class="grow">🎖 국기원 심사 대상</b><span class="meta">${k.length}명</span></div>${k.map(x=>(isPoom(x)?chip(x):chip(x).replace('</button>',x.belt==='빨간띠(1급)'?'</button>':` <span class="meta">(${esc(BELT_SHORT[x.belt]||'띠 없음')})</span></button>`))).join('')||'<span class="meta">없음</span>'}<div class="note">빨간띠(1급)는 자동으로 들어오고, 그 밖의 원생은 이름을 골라 <b>🎖 국기원 대상 추가</b>로 넣어요. 품·단을 받으면 원생 탭에서 띠를 바꾸고 <b>국기원 대상 빼기</b>를 눌러 주세요.</div></div>`}
+    return`<div class="card" style="padding:12px"><div class="row" style="margin-bottom:6px">${beltSvg(b,44)}<b class="grow">${b}</b><span class="meta">${l.length}명</span><button class="btn ghost sm" data-ball="${b}">모두 고르기</button></div>${l.map(chip).join('')||'<span class="meta">없음</span>'}${b==='품띠'?`<div class="note">유품자는 품 안에서 급수가 올라가요: 1품 12급→1급 · 2품 24급→1급 · 3품 36급→1급 · 4품 48급→1급. <b>한 단계 승급</b>을 누르면 급이 하나 올라가고(띠 주문에는 안 들어감), 1급이 되면 국기원 심사 대상으로 가요. 품·급은 원생 창에서 넣어요.${l.some(x=>!isPoom(x))?` <b style="color:var(--bad)">품이 안 정해진 원생 ${l.filter(x=>!isPoom(x)).length}명</b>`:''}</div>`:''}</div>`}).join('')}
   ${noBelt.length?`<div class="card" style="padding:12px"><div class="row" style="margin-bottom:6px"><b class="grow">띠 미입력</b><span class="meta">${noBelt.length}명</span></div>${noBelt.map(chip).join('')}</div>`:''}
   ${sel.size?`<div class="card" style="position:sticky;bottom:70px;z-index:4;border:2px solid var(--pri);box-shadow:0 -4px 16px #0002">
    <div class="row" style="margin-bottom:8px"><b class="grow">${sel.size}명 선택</b><button class="btn ghost sm" id="bClear">선택 해제</button></div>
@@ -1387,6 +1412,48 @@ async function peekReport(sid){
     bindReportStories(stories,box)}
   catch(e){console.error(e);box.innerHTML=`<div class="card empty">불러오지 못했어요${esc(why(e))}</div>`}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-peek]');if(b)peekReport(b.dataset.peek)});
+
+// ---------- 사범님께 알리기: 학부모 → 도장 (결석·지각·일정 변동) ----------
+const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','기타'];
+function noticeSheet(name){
+  const key=S.user.email.split('@')[0];
+  const bg=sheet(`<h3>📩 사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
+   <label>날짜</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}">
+   <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
+   <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
+   <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>`);
+  let type=NOTICE_TYPES[0];
+  bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
+  bg.querySelector('[data-x]').onclick=()=>bg.remove();
+  bg.querySelector('#ntSend').onclick=async e=>{const date=bg.querySelector('#ntDate').value;if(!date){toast('날짜를 골라 주세요');return}
+    e.target.disabled=true;
+    try{await limit(F.setDoc(F.doc(db,'notices',uid()),{key,name:String(name||'').slice(0,20),type,date,memo:bg.querySelector('#ntMemo').value.trim().slice(0,200),createdAt:new Date().toISOString(),checked:false}),15000);
+      bg.remove();toast('사범님께 보냈어요')}
+    catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
+let stopNotices;
+function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
+  if(stopNotices)return;let first=true;
+  stopNotices=F.onSnapshot(F.collection(db,'notices'),snap=>{
+    const before=(S.notices||[]).length;S.notices=snap.docs.map(d=>({id:d.id,...d.data()}));
+    if(!first&&S.notices.length>before)toast('📩 새 알림이 왔어요');first=false;
+    if(isAdminPage()&&S.tab==='students'&&!S.sel&&!document.querySelector('.sheet-bg'))renderAdmin()},e=>console.error(e))}
+// 확인은 사람마다 따로: 내가 누르기 전까지 내 화면에는 '새 알림'으로 남음
+const myId=()=>S.user.uid||'me';
+function vNotices(){
+  const today=ymd(new Date()),seen=n=>!!(n.checkedBy||{})[myId()];
+  const l=(S.notices||[]).filter(n=>!seen(n)||n.date>=today).sort((a,b)=>(seen(a)?1:0)-(seen(b)?1:0)||String(a.date).localeCompare(b.date)||String(b.createdAt).localeCompare(a.createdAt));
+  if(!l.length)return'';
+  const n=l.filter(x=>!seen(x)).length;
+  return`<div class="card" style="border:2px solid ${n?'#f6d98a':'var(--line)'}"><h2>📩 부모님 알림 ${n?`<span class="tag B">내가 안 본 것 ${n}건</span>`:''}</h2>
+  ${l.map(x=>{const who=Object.values(x.checkedBy||{});return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seen(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${x.date===today?'<b>오늘</b>':esc(String(x.date).slice(5))}${x.memo?' · '+esc(x.memo):''}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div></div>${seen(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`}).join('')}</div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
+  const id=b.dataset.nok||b.dataset.ndel,ref=F.doc(db,'notices',id);
+  if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
+  b.disabled=true;
+  try{if(b.dataset.nok){const name=S.myName||'지도진';await F.updateDoc(ref,{['checkedBy.'+myId()]:name});
+      const n=(S.notices||[]).find(x=>x.id===id);if(n)n.checkedBy={...n.checkedBy,[myId()]:name}}
+    else{await F.deleteDoc(ref);S.notices=(S.notices||[]).filter(x=>x.id!==id)}renderAdmin()}
+  catch(err){console.error(err);b.disabled=false;toast('처리하지 못했어요'+why(err))}});
 
 function qDraft(){S.qd=S.qd||{};document.querySelectorAll('[data-q]').forEach(el=>{(S.qd[el.dataset.q]=S.qd[el.dataset.q]||{})[el.dataset.k]=el.value})}
 async function saveQuick(){
