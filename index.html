@@ -699,6 +699,8 @@ function renderAdmin(){
   if(active==='search'){const s=$('#search');if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
 }
 function classes(){const s=new Set(DEFAULT_CLS);S.students.forEach(x=>x.cls&&s.add(x.cls));return[...s].sort((a,b)=>(parseInt(a)||99)-(parseInt(b)||99)||a.localeCompare(b,'ko'))}
+// 수업 시간표의 부 + 이미 쓰는 부
+const clsOptions=()=>[...new Set(['1시부','2시부','3시부','4시부','5시부','6시부','8시부',...classes()])].sort((a,b)=>(parseInt(a)||99)-(parseInt(b)||99));
 const sorted=()=>[...S.students].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko'));
 const byCls=l=>S.cls==='전체'?l:l.filter(s=>s.cls===S.cls);
 const chips=()=>`<div class="chips">${['전체',...classes()].map(c=>`<button class="chip ${S.cls===c?'on':''}" data-cls="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
@@ -920,13 +922,19 @@ function vStudents(){
   const sel=S.sel;
   return`<input id="search" placeholder="이름·번호 검색" value="${esc(S.search)}" style="margin-bottom:10px">${chips()}
   ${sel?`<div class="card" style="background:var(--pri-soft);position:sticky;top:58px;z-index:4"><div class="row"><b class="grow">${sel.size}명 선택됨</b><button class="btn ghost sm" id="selAll">${l.length&&l.every(x=>sel.has(x.id))?'선택 해제':'보이는 '+l.length+'명 모두'}</button><button class="btn ghost sm" id="selX">취소</button></div>
+   <div class="row" style="margin-top:8px"><select id="selClsTo" class="grow" aria-label="바꿀 부">${clsOptions().map(c=>`<option ${c===S.clsTo?'selected':''}>${esc(c)}</option>`).join('')}</select><button class="btn" id="selCls" ${sel.size?'':'disabled'}>${sel.size}명 부 바꾸기</button></div>
    <button class="btn danger full" id="selDel" style="margin-top:8px" ${sel.size?'':'disabled'}>🗑 선택한 ${sel.size}명 삭제</button></div>`:''}
   <div class="card">${l.length?l.map(x=>`<div class="item" ${sel?`data-pick="${x.id}"`:`data-edit="${x.id}"`}>${sel?`<input type="checkbox" ${sel.has(x.id)?'checked':''} style="width:22px;height:22px;flex:none;pointer-events:none">`:''}<div class="av">${esc(given(x.name))}</div><div class="grow"><div class="name">${esc(x.name)} <span class="meta">${esc(age(x.birth))}</span></div><div class="meta">${[x.cls,x.grade,x.belt].filter(Boolean).map(esc).join(' · ')} · ${esc(x.phone||'번호 없음')}</div></div>${sel?'':'<span class="meta">›</span>'}</div>`).join(''):`<div class="empty">${S.students.length?'조건에 맞는 원생이 없어요':'아래 "에듀 원생 명단 엑셀 올리기"로 명단을 넣어 주세요'}</div>`}</div>
   <button class="btn full" id="roster">📥 에듀 원생 명단 엑셀 올리기</button><input type="file" id="rosterFile" accept=".xls,.xlsx" class="hide">
   <button class="btn ghost full" id="bulk" style="margin-top:8px">📋 직접 붙여넣기</button>
-  ${sel||!S.students.length?'':'<button class="btn ghost full" id="selOn" style="margin-top:8px">🗑 여러 명 골라서 삭제</button>'}
+  ${sel||!S.students.length?'':'<button class="btn ghost full" id="selOn" style="margin-top:8px">✔ 여러 명 골라서 부 바꾸기·삭제</button>'}
   <div class="note">에듀 › 원생 엑셀출력에서 <b>학생번호·원생이름·생일·성별·학년·부·부모1 전화번호</b>만 체크해서 받은 파일을 올리세요. 다시 올리면 바뀐 정보만 고쳐져요.<br>전체 ${S.students.length}명 · 학부모 로그인에는 <b>아이 이름</b>과 <b>보호자 번호</b>가 쓰이니 정확히 입력해 주세요.</div>
   ${sel?'':'<button class="btn fab" id="newS">＋</button>'}`}
+document.addEventListener('change',e=>{if(e.target.id==='selClsTo')S.clsTo=e.target.value});
+document.addEventListener('click',async e=>{if(!e.target.closest('#selCls')||busy||!S.sel?.size)return;
+  const cls=document.querySelector('#selClsTo').value,list=S.students.filter(x=>S.sel.has(x.id));
+  if(!confirm(`${list.length}명을 ${cls}로 바꿀까요?`))return;
+  if(await beltSave(list.map(x=>({id:x.id,data:{...plain(x),cls}})))){S.sel=null;toast(`${list.length}명을 ${cls}로 바꿨어요`);renderAdmin()}});
 async function deleteMany(ids){
   const list=S.students.filter(x=>ids.has(x.id));const ops=[];
   for(const s of list){ops.push(F.doc(db,'students',s.id));recsOf(s.id).forEach(r=>ops.push(F.doc(db,'records',r.id)));if(s.phone)ops.push(F.doc(db,'reports',await parentKey(s.name,s.phone)))}
@@ -1224,7 +1232,7 @@ function studentSheet(id){
   const bg=sheet(`<h3>${isNew?'원생 등록':'원생 정보'}</h3>
   <label>이름 *</label><input id="f_name" value="${esc(s.name||'')}">
   <div class="grid2"><div><label>생년월일</label><input type="date" id="f_birth" value="${esc(s.birth||'')}"></div><div><label>성별</label><select id="f_gender">${['','남','여'].map(g=>`<option ${s.gender===g?'selected':''}>${g}</option>`).join('')}</select></div></div>
-  <div class="grid2"><div><label>부 (시간)</label><input id="f_cls" list="cl" value="${esc(s.cls||'')}"><datalist id="cl">${classes().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div><label>띠</label><select id="f_belt">${BELTS.map(b=>`<option ${s.belt===b?'selected':''}>${b}</option>`).join('')}</select></div></div>
+  <div class="grid2"><div><label>부 (시간)</label><input id="f_cls" list="cl" value="${esc(s.cls||'')}"><datalist id="cl">${clsOptions().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div><label>띠</label><select id="f_belt">${BELTS.map(b=>`<option ${s.belt===b?'selected':''}>${b}</option>`).join('')}</select></div></div>
   <div class="grid2" id="f_poomBox" style="${s.belt==='품띠'?'':'display:none'}"><div><label>품</label><select id="f_poom">${['','1','2','3','4'].map(p=>`<option value="${p}" ${String(s.poom||'')===p?'selected':''}>${p?p+'품':'선택'}</option>`).join('')}</select></div><div><label>급 (품 안의 급수)</label><select id="f_pg"></select></div></div>
   ${awardHist(s).length?`<div class="note">🏆 수상 이력: ${esc(awardHist(s).join(', '))}</div>`:''}
   <label>보호자 휴대폰 * (학부모 로그인용)</label><input id="f_phone" type="tel" value="${esc(s.phone||'')}">
