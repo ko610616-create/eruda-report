@@ -260,6 +260,10 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .keep input{width:20px;height:20px;padding:0;flex:none;accent-color:#e23a50}
 .cam{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#ffffff12;font-size:1.15rem;cursor:pointer}
 .gate .install{margin-top:14px;border:0;background:none;color:#d9d2d3;font:inherit;font-size:.9rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:8px}
+.to-admin{position:fixed;top:12px;right:12px;z-index:9;border:1px solid #f6d98a88;border-radius:999px;background:#150d12ee;color:#f9e6b0;font-weight:700;font-size:.82rem;padding:9px 14px;text-decoration:none}
+body.at-door .to-admin{top:auto;bottom:12px}
+.peek{width:100%;max-width:640px;height:100%;max-height:100%;margin:auto;border:0;padding:0 14px 30px;background:var(--bg);color:var(--ink)}
+.peekbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 0;background:var(--bg)}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -270,7 +274,7 @@ const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace
 </script>
 </head>
 <body>
-<header><h1 id="title">성장 리포트</h1><button id="logout" class="hide">로그아웃</button></header>
+<header><h1 id="title">성장 리포트</h1><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header>
 <main id="view"><div class="empty">불러오는 중…</div></main>
 <nav id="nav" class="hide"></nav>
 <div class="toast" id="toast"></div>
@@ -462,7 +466,8 @@ function feedback(st,recs){
 // ---------- state ----------
 const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:true,search:''};
 let busy=false;
-function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout)}
+function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!isAdminPage())}
+$('#home').onclick=()=>{entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
 $('#logout').onclick=()=>{pmode='login';entered=false;loaded=false;S.owner=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>location.hash.startsWith('#admin');
 window.addEventListener('hashchange',()=>route());
@@ -502,6 +507,7 @@ function parentLogin(){
    <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제가 있으면 아이마다 따로 만들어 주세요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
+  if(asAdmin)$('#view').insertAdjacentHTML('beforeend','<a class="to-admin" href="#admin">← 사범님 화면</a>');
   $('#goForm').onclick=()=>showDoor(true);
   $('#installBtn').onclick=installApp;if(inApp())$('#installBtn').remove();
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
@@ -913,7 +919,7 @@ function vReport(){
   ${pending.map(s=>{const rs=recsOf(s.id);return`<div class="card"><div class="row"><div class="av">${esc(given(s.name))}</div><div class="grow"><div class="name">${esc(s.name)}</div><div class="meta">${esc(s.phone||'⚠️ 번호 없음 — 학부모가 볼 수 없어요')} · ${s.publishedAt?'올림 '+esc(s.publishedAt.slice(5,10)):'아직 안 올림'}</div></div></div>
    <div class="fb meta" style="margin-top:8px">${esc(feedback(s,rs))}</div>
    <label>사범님 한마디 (선택, 리포트에 함께 나가요)${s.comment?` · <b>${esc(byName(s.commentBy))}</b> 작성`:''} · 새로 적으면 <b>${esc(byName(S.myName))}</b> 이름으로 나가요</label><textarea data-cm="${s.id}" style="min-height:60px">${esc(s.comment||'')}</textarea>
-   ${s.phone?`<button class="btn ghost full" style="margin-top:8px" data-photo="${esc(s.id)}">📷 사진 촬영·업로드</button>`:'<div class="note">보호자 번호를 등록하면 사진을 올릴 수 있어요.</div>'}</div>`}).join('')||'<div class="card empty">측정 기록이 있는 원생이 없어요.<br>측정 입력 탭에서 숫자를 저장하면 여기에 아이별 피드백과 <b>사범님 한마디</b> 칸이 나와요.<br>(한마디는 원생 탭 › 아이 이름에서도 쓸 수 있어요)</div>'}`}
+   ${s.phone?`<button class="btn ghost full" style="margin-top:8px" data-photo="${esc(s.id)}">📷 사진 촬영·업로드</button><button class="btn ghost full" style="margin-top:8px" data-peek="${esc(s.id)}">👀 학부모 화면 확인</button>`:'<div class="note">보호자 번호를 등록하면 사진을 올릴 수 있어요.</div>'}</div>`}).join('')||'<div class="card empty">측정 기록이 있는 원생이 없어요.<br>측정 입력 탭에서 숫자를 저장하면 여기에 아이별 피드백과 <b>사범님 한마디</b> 칸이 나와요.<br>(한마디는 원생 탭 › 아이 이름에서도 쓸 수 있어요)</div>'}`}
 
 function reportPhoto(value){
   return typeof value==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value);
@@ -1363,6 +1369,21 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]'
     if(act==='del')await F.deleteDoc(ref);else{const{id,...o}=x;await F.setDoc(ref,{...o,approved:act==='on'})}
     await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':'삭제했어요')}
   catch(err){console.error(err);toast('처리하지 못했어요'+why(err));b.disabled=false}});
+
+// ---------- 사범님이 학부모 화면 확인 (로그아웃 없이, 실제 올라간 리포트를 읽어서 보여줌) ----------
+async function peekReport(sid){
+  const st=S.students.find(x=>x.id===sid);if(!st||!st.phone)return;
+  const d=document.createElement('dialog');d.className='peek';d.setAttribute('aria-label','학부모 화면 확인');
+  d.innerHTML=`<div class="peekbar"><b>${esc(st.name)} 학부모 화면</b><button class="btn ghost sm" data-close>닫기 ×</button></div><div class="body"><div class="empty">불러오는 중…</div></div>`;
+  d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.appendChild(d);d.showModal();
+  const box=d.querySelector('.body');
+  try{const snap=await F.getDoc(F.doc(db,'reports',await parentKey(st.name,st.phone))),r=snap.exists()?snap.data():null;
+    if(!r||!r.updatedAt){box.innerHTML='<div class="card empty">아직 올라온 리포트가 없어요. «리포트 올리기»를 눌러 주세요.</div>';return}
+    const stories=reportStories(r).filter(x=>!x.audience);
+    box.innerHTML=`<div class="banner">학부모는 <b>${esc(st.name)}</b> / <b>${esc(st.phone)}</b> 로 로그인해야 이 화면이 보여요.</div>`+reportHtml(r,stories);
+    bindReportStories(stories,box)}
+  catch(e){console.error(e);box.innerHTML=`<div class="card empty">불러오지 못했어요${esc(why(e))}</div>`}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-peek]');if(b)peekReport(b.dataset.peek)});
 
 function qDraft(){S.qd=S.qd||{};document.querySelectorAll('[data-q]').forEach(el=>{(S.qd[el.dataset.q]=S.qd[el.dataset.q]||{})[el.dataset.k]=el.value})}
 async function saveQuick(){
