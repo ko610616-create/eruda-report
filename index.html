@@ -266,6 +266,13 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .kid .belt{position:absolute;right:18px;bottom:18px;z-index:1;filter:drop-shadow(0 4px 8px #0008)}
 .installTop{position:sticky;top:64px;z-index:4;display:block;width:calc(100% - 28px);max-width:612px;margin:12px auto 0;padding:16px;border:0;border-radius:20px;font:inherit;font-weight:900;font-size:1.15rem;color:#2a1a04;background:linear-gradient(100deg,#f6d98a,#fff3c4,#f6d98a);box-shadow:0 8px 24px -8px #000,0 0 24px -8px #f6d98a;cursor:pointer}
 .pct{margin:2px 0 3px;font-size:.98rem}.pct b{color:#f6d98a}
+nav button{position:relative;min-width:0}
+.badge{position:absolute;top:4px;left:calc(50% + 4px);min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#ff3b4d;color:#fff;font-size:.68rem;line-height:19px;text-shadow:none}
+header button{flex:none;white-space:nowrap}
+header h1{white-space:nowrap;overflow:hidden;font-size:.95rem;gap:7px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+header{gap:6px;padding-left:12px;padding-right:12px}
+#bell{position:relative}#bell.on{background:#f6d98a;color:#2a1a04}
+#bell .badge{top:-7px;left:auto;right:-5px}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -276,7 +283,7 @@ const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace
 </script>
 </head>
 <body>
-<header><h1 id="title">성장 리포트</h1><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header>
+<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="부모님 알림">🔔 알림</button><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header>
 <main id="view"><div class="empty">불러오는 중…</div></main>
 <nav id="nav" class="hide"></nav>
 <div class="toast" id="toast"></div>
@@ -492,7 +499,11 @@ function feedback(st,recs){
 // ---------- state ----------
 const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:true,search:''};
 let busy=false;
-function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!isAdminPage())}
+function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!isAdminPage());$('#bell').classList.add('hide')}
+$('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';window.scrollTo(0,0);renderAdmin()};
+// 사용법(숨김): 사범님 화면에서 제목을 3초 안에 5번 누르기
+let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
+  if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
 $('#logout').onclick=()=>{stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;loaded=false;S.owner=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>location.hash.startsWith('#admin');
@@ -664,7 +675,7 @@ function adminLogin(){
 
 let loaded=false;
 async function adminStart(){
-  setHeader(DOJO.name+' 관리',true);
+  setHeader('이루다 관리',true);
   if(!loaded){$('#view').innerHTML='<div class="empty">불러오는 중…</div>';
     try{await loadAll();await loadStaff();
       S.myName='관장님';if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists())S.myName=d.data().name}catch(e){}}
@@ -678,11 +689,12 @@ const IC={chart:'M4 20V11M10 20V4M16 20v-6M3 20h18',photo:'M4 8h4l2-3h4l2 3h4v11
 const TABS=[['students',icon(IC.people),'원생'],['belt',icon(IC.belt),'띠 관리'],['quick',icon(IC.pen),'측정 입력'],['report',icon(IC.chart),'리포트'],['stories',icon(IC.photo),'수업 스토리'],['help',icon(IC.help),'사용법']];
 function renderAdmin(){
   $('#nav').classList.remove('hide');
-  $('#nav').innerHTML=[...TABS,...(S.owner?[['staff',icon(IC.people),'지도진']]:[])].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
+  $('#nav').innerHTML=[...TABS.filter(t=>t[0]!=='help'),...(S.owner?[['staff',icon(IC.people),'지도진']]:[])].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
   $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin()});
   const active=document.activeElement&&document.activeElement.id,caret=active&&document.activeElement.selectionStart;
   document.body.classList.toggle('wide',S.tab==='quick');
-  $('#view').innerHTML=(S.tab==='students'?vNotices():'')+{students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
+  $('#view').innerHTML={notices:vNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
+  $('#bell').classList.remove('hide');$('#bell').classList.toggle('on',S.tab==='notices');noticeBadge();
   if(S.tab==='stories')loadAdminStories();
   if(active==='search'){const s=$('#search');if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
 }
@@ -1415,19 +1427,27 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-peek]');if
 
 // ---------- 사범님께 알리기: 학부모 → 도장 (결석·지각·일정 변동) ----------
 const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','기타'];
+function daysBetween(a,b){const out=[],d=new Date(a+'T00:00:00');while(ymd(d)<=b&&out.length<=14){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
 function noticeSheet(name){
   const key=S.user.email.split('@')[0];
   const bg=sheet(`<h3>📩 사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
-   <label>날짜</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}">
+   <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
    <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>`);
   let type=NOTICE_TYPES[0];
   bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
+  bg.querySelector('#ntDate').onchange=e=>{const end=bg.querySelector('#ntEnd');end.min=e.target.value;if(end.value<e.target.value)end.value=e.target.value};
   bg.querySelector('[data-x]').onclick=()=>bg.remove();
   bg.querySelector('#ntSend').onclick=async e=>{const date=bg.querySelector('#ntDate').value;if(!date){toast('날짜를 골라 주세요');return}
+    const days=daysBetween(date,bg.querySelector('#ntEnd').value||date);
+    if(!days.length||days.length>14){toast('날짜를 확인해 주세요 (최대 14일)');return}
     e.target.disabled=true;
-    try{await limit(F.setDoc(F.doc(db,'notices',uid()),{key,name:String(name||'').slice(0,20),type,date,memo:bg.querySelector('#ntMemo').value.trim().slice(0,200),createdAt:new Date().toISOString(),checked:false}),15000);
+    const md=d=>+d.slice(5,7)+'/'+ +d.slice(8,10),range=days.length>1?`[${md(days[0])}~${md(days[days.length-1])}] `:'';
+    const memo=(range+bg.querySelector('#ntMemo').value.trim()).slice(0,200),now=new Date().toISOString();
+    try{const batch=F.writeBatch(db);
+      days.forEach(d=>batch.set(F.doc(db,'notices',uid()),{key,name:String(name||'').slice(0,20),type,date:d,memo,createdAt:now,checked:false}));
+      await limit(batch.commit(),15000);
       bg.remove();toast('사범님께 보냈어요')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
 let stopNotices;
@@ -1436,16 +1456,23 @@ function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
   stopNotices=F.onSnapshot(F.collection(db,'notices'),snap=>{
     const before=(S.notices||[]).length;S.notices=snap.docs.map(d=>({id:d.id,...d.data()}));
     if(!first&&S.notices.length>before)toast('📩 새 알림이 왔어요');first=false;
-    if(isAdminPage()&&S.tab==='students'&&!S.sel&&!document.querySelector('.sheet-bg'))renderAdmin()},e=>console.error(e))}
+    if(!isAdminPage())return;if(S.tab==='notices'&&!document.querySelector('.sheet-bg'))renderAdmin();else noticeBadge()},e=>console.error(e))}
 // 확인은 사람마다 따로: 내가 누르기 전까지 내 화면에는 '새 알림'으로 남음
 const myId=()=>S.user.uid||'me';
-function vNotices(){
-  const today=ymd(new Date()),seen=n=>!!(n.checkedBy||{})[myId()];
-  const l=(S.notices||[]).filter(n=>!seen(n)||n.date>=today).sort((a,b)=>(seen(a)?1:0)-(seen(b)?1:0)||String(a.date).localeCompare(b.date)||String(b.createdAt).localeCompare(a.createdAt));
-  if(!l.length)return'';
-  const n=l.filter(x=>!seen(x)).length;
-  return`<div class="card" style="border:2px solid ${n?'#f6d98a':'var(--line)'}"><h2>📩 부모님 알림 ${n?`<span class="tag B">내가 안 본 것 ${n}건</span>`:''}</h2>
-  ${l.map(x=>{const who=Object.values(x.checkedBy||{});return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seen(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${x.date===today?'<b>오늘</b>':esc(String(x.date).slice(5))}${x.memo?' · '+esc(x.memo):''}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div></div>${seen(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`}).join('')}</div>`}
+const seenNotice=n=>!!(n.checkedBy||{})[myId()];
+const unseenCount=()=>(S.notices||[]).filter(n=>n.date===ymd(new Date())&&!seenNotice(n)).length; // 빨간 숫자 = 오늘 것 중 안 본 것
+function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
+  b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
+const dayLabel=d=>`${+d.slice(5,7)}월 ${+d.slice(8,10)}일 (${'일월화수목금토'[new Date(d+'T00:00:00').getDay()]})`;
+function vNotices(){ // 그날의 일정: 오늘 / 내일 이후. 지난 날은 화면에서 사라짐
+  const today=ymd(new Date()),all=(S.notices||[]).filter(n=>n.date>=today);
+  const sort=(a,b)=>String(a.date).localeCompare(b.date)||(seenNotice(a)?1:0)-(seenNotice(b)?1:0)||String(a.createdAt).localeCompare(b.createdAt);
+  const now=all.filter(n=>n.date===today).sort(sort),later=all.filter(n=>n.date>today).sort(sort);
+  const row=(x,showDate)=>{const who=Object.values(x.checkedBy||{});return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${[showDate?dayLabel(x.date):'',esc(x.memo||'')].filter(Boolean).join(' · ')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div></div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`};
+  const sum=NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]).filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
+  return`<div class="card" ${unseenCount()?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
+   ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
+   <div class="note">날짜가 지난 알림은 자동으로 사라져요. 휴대폰 알림은 울리지 않으니 수업 전에 한 번 확인해 주세요.</div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
   const id=b.dataset.nok||b.dataset.ndel,ref=F.doc(db,'notices',id);
   if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
