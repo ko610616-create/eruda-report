@@ -264,6 +264,7 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 body.at-door .to-admin{top:auto;bottom:12px}
 .peek{width:100%;max-width:640px;height:100%;max-height:100%;margin:auto;border:0;padding:0 14px 30px;background:var(--bg);color:var(--ink)}
 .peekbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 0;background:var(--bg)}
+.gate .brand{user-select:none;-webkit-user-select:none;touch-action:manipulation}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -508,6 +509,8 @@ function parentLogin(){
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   if(asAdmin)$('#view').insertAdjacentHTML('beforeend','<a class="to-admin" href="#admin">← 사범님 화면</a>');
+  // 지도진 입구(숨김): 맨 위 엠블럼을 3초 안에 5번 누르면 지도진 로그인
+  let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];location.hash='#admin'}};
   $('#goForm').onclick=()=>showDoor(true);
   $('#installBtn').onclick=installApp;if(inApp())$('#installBtn').remove();
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
