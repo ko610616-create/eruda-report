@@ -752,8 +752,10 @@ function parentReport(){
   const unsubMe=F.onSnapshot(F.doc(db,'guardians',uid),snap=>onMe(snap.exists()?snap.data():null),
     e=>{console.error(e);me=null;sig='error';apply()}); // 새 보안규칙 게시 전에는 예전 방식으로
   render();
+  const recheck=()=>{if(!document.hidden&&kids)apply()}; // 초대한 분의 승인 취소는 내 문서가 안 바뀌므로 돌아올 때 확인
+  document.addEventListener('visibilitychange',recheck);
   stopParentReport=()=>{
-    run++;unsubMe();stopSubs();
+    run++;unsubMe();stopSubs();document.removeEventListener('visibilitychange',recheck);
     document.querySelector('#installTop')?.remove();
     clearTimeout(expiryTimer);
   };
@@ -1118,12 +1120,13 @@ function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
  <details><summary><span><span class="step">문의</span>학부모님이 비밀번호를 잊으셨을 때</span></summary><ol>
   <li>원생 탭 › 아이 이름 누르기 › 아래 <b>로그인 ID 복사</b>.</li>
   <li>Firebase 콘솔(console.firebase.google.com) › Authentication › 사용자 › 검색창에 붙여넣기 › 그 줄 오른쪽 ⋮ › <b>계정 삭제</b>.</li>
-  <li>학부모님께 "처음 왔어요"로 비밀번호를 새로 만드시라고 안내. 리포트·기록은 그대로예요.</li>
-  <li>"이미 비밀번호를 만드셨어요"가 뜨는데 본인이 만든 적 없다고 하시면 — 같은 방법으로 삭제 후 다시 만들게 해 주세요.</li></ol></details>
+  <li>학부모님께 "처음 왔어요"로 <b>다시 가입 신청</b>하시라고 안내 › <b>학부모</b> 탭에서 다시 승인. (계정을 지우면 예전 승인은 이어지지 않아요. 예전 항목은 «승인 취소») 리포트·기록은 그대로예요.</li>
+  <li>보호자 계정(휴대폰 번호 가입)의 로그인 ID는 <b>학부모</b> 탭의 «로그인 ID 복사»를 쓰세요.</li>
+  <li>"이미 가입한 번호예요"가 뜨는데 본인이 만든 적 없다고 하시면 — 누군가 그 번호로 먼저 만든 것이에요. 같은 방법으로 삭제 후 다시 신청하게 해 주세요.</li></ol></details>
  <details><summary><span><span class="step">관리</span>퇴원생 · 이름/번호 변경</span></summary><ul>
   <li><b>퇴원생</b> — 한 명: 원생 탭 › 아이 이름 › 삭제 (두 번 누르기). 여러 명: 원생 탭 아래 <b>여러 명 골라서 부 바꾸기·삭제</b> › 체크 › 부 바꾸기 또는 삭제. 기록과 학부모 리포트도 함께 지워져요. (학부모 로그인 계정은 Firebase › Authentication에서 따로 지울 수 있어요)</li>
-  <li><b>이름·보호자 번호가 바뀌면</b> 로그인 ID도 바뀌어요. 저장 후 리포트를 다시 올리고, 학부모님은 "처음 왔어요"로 새로 만들어야 해요.</li>
-  <li>학부모 로그인은 <b>아이 이름 + 부모1 전화번호</b>예요. 에듀에 적힌 이름 그대로(띄어쓰기는 상관없음) 넣어야 들어와져요.</li></ul></details>
+  <li><b>이름·보호자 번호가 바뀌면</b> 로그인 ID도 바뀌어요. 저장 후 리포트를 다시 올리고, 승인받은 보호자는 그대로 보고, 승인 전 기존 계정은 "처음 왔어요"로 다시 신청해야 해요.</li>
+  <li>새 학부모는 <b>가입 신청 › 큰사범님 승인</b> 뒤에 보여요(<b>학부모</b> 탭). 승인받은 보호자는 «가족 관리»에서 가족을 초대할 수 있어요. 예전 계정은 아이 이름 + 보호자 번호로 계속 로그인해요.</li></ul></details>
  <details><summary><span><span class="step">지도진</span>가입 · 승인 · 숨은 입구</span></summary><ul>
   <li><b>가입</b> — 이루다태권도.com/#admin › 아이디(본인 이름)·비밀번호 › <b>처음이에요</b> › 신청. 큰사범님이 <b>지도진</b> 탭에서 승인해요.</li>
   <li>승인한 지도진은 원생 정보를 모두 보고 고치고 지울 수 있어요. 그만두면 바로 <b>승인 취소</b>.</li>
@@ -1469,7 +1472,7 @@ function studentSheet(id){
   <label>보호자 휴대폰 * (학부모 로그인용)</label><input id="f_phone" type="tel" value="${esc(s.phone||'')}">
   <label>보호자 휴대폰 2 (선택 · 이 번호로도 로그인)</label><input id="f_phone2" type="tel" value="${esc(s.phone2||'')}">
   <label>💬 사범님 한마디 (선택 · 리포트 맨 끝에 나가요)</label><textarea id="f_comment" style="min-height:70px" placeholder="예) 발차기 자세가 정말 좋아졌어요!">${esc(s.comment||'')}</textarea>
-  ${!isNew&&phonesOf(s).length?`<div class="note" style="margin-top:12px;padding:10px;background:var(--bg);border-radius:10px"><b>🔑 학부모님이 비밀번호를 잊으셨을 때</b><br>① 아래 로그인 ID 복사 → ② Firebase 콘솔 › Authentication › 사용자에서 붙여넣어 검색 → ③ 그 줄을 삭제<br>→ 학부모님이 "처음 왔어요"로 새 비밀번호를 만들면 끝이에요. 리포트·기록은 그대로 남아요.<br><span id="f_lid" style="word-break:break-all;font-family:monospace;font-size:.75rem">계산 중…</span> <button class="btn ghost" id="f_lcopy" style="padding:4px 10px;font-size:.75rem">복사</button></div>`:''}
+  ${!isNew&&phonesOf(s).length?`<div class="note" style="margin-top:12px;padding:10px;background:var(--bg);border-radius:10px"><b>🔑 학부모님이 비밀번호를 잊으셨을 때</b><br>① 아래 로그인 ID 복사 → ② Firebase 콘솔 › Authentication › 사용자에서 붙여넣어 검색 → ③ 그 줄을 삭제<br>→ 학부모님이 "처음 왔어요"로 다시 가입 신청하면 <b>학부모</b> 탭에서 다시 승인해 주세요. 리포트·기록은 그대로 남아요. (아래는 예전 계정의 ID. 새 보호자 계정은 학부모 탭에서 복사)<br><span id="f_lid" style="word-break:break-all;font-family:monospace;font-size:.75rem">계산 중…</span> <button class="btn ghost" id="f_lcopy" style="padding:4px 10px;font-size:.75rem">복사</button></div>`:''}
   <div class="row" style="margin-top:14px">${isNew?'':'<button class="btn danger" id="f_del">삭제</button>'}<button class="btn ghost grow" id="f_x">취소</button><button class="btn grow" id="f_ok">저장</button></div>`);
   bg.querySelector('#f_x').onclick=()=>bg.remove();
   {const fb=bg.querySelector('#f_belt'),fp=bg.querySelector('#f_poom'),fg=bg.querySelector('#f_pg');
@@ -1700,7 +1703,10 @@ let stopParents=[];
 function watchParents(){
   stopParents.forEach(f=>f());let first=true;
   const rows=snap=>snap.docs.map(d=>({id:d.id,...d.data()}));
-  const redraw=()=>{if(!isAdminPage())return;if(S.tab==='parents'){if(!document.querySelector('.sheet-bg'))drawParents()}parentBadge()};
+  let seen='';
+  const redraw=()=>{if(!isAdminPage())return;parentBadge();
+    const now=JSON.stringify([(S.guardians||[]).map(({lastLogin,...g})=>g),S.grants,S.invites]);if(now===seen)return;seen=now;
+    if(S.tab==='parents'&&!document.querySelector('.sheet-bg'))drawParents()};
   stopParents=[
     F.onSnapshot(F.collection(db,'guardians'),snap=>{const before=pendingNew().length;S.guardians=rows(snap);
       if(!first&&pendingNew().length>before)toast('👪 새 학부모 가입 신청이 왔어요');first=false;redraw()},e=>console.error(e)),
@@ -1788,7 +1794,7 @@ async function drawParents(){
     const bulkBtn=box.querySelector('#pBulk');
     if(bulkBtn)bulkBtn.onclick=()=>{
       const rows=bulk.map(g=>({g,kids:matchGuardian(g,keys).pick.map(p=>p.s)}));
-      const bg=sheet(`<h3>기존 계정 ${rows.length}개 승인</h3><div class="note" style="margin-top:0">실제 보호자가 맞는지 확인해 주세요. 남남이 섞여 있으면 취소하고 한 명씩 처리해 주세요.</div>
+      const bg=sheet(`<h3>기존 계정 ${rows.length}개 승인</h3><div class="note" style="margin-top:0"><b>🟢는 «아이 이름과 번호를 아는 계정»이라는 뜻일 뿐</b> 본인 확인이 아니에요. 승인하면 전환 뒤에도 계속 볼 수 있어요. 모르는 계정이 있을 수 있으면 취소하고 전화로 확인한 뒤 한 명씩 승인해 주세요.</div>
         <div class="fb" style="max-height:45vh;overflow:auto;font-size:.9rem">${esc(rows.map(r=>r.kids.map(s=>s.name).join(' · ')).join('\n'))}</div>
         <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="pbOk">모두 승인</button></div>`);
       bg.querySelector('[data-x]').onclick=()=>bg.remove();
@@ -1799,10 +1805,14 @@ async function drawParents(){
   parentBadge();
 }
 async function ensureKid(s){ // 아이별 리포트가 아직 없으면 이미 올려 둔 리포트를 그대로 복사
-  const ref=F.doc(db,'kids',s.id);
-  if((await F.getDoc(ref)).exists())return;
-  for(const k of await keysOf(s)){const d=await F.getDoc(F.doc(db,'reports',k));
-    if(d.exists()){const{sibs,...own}=d.data();await F.setDoc(ref,own);return}}
+  const ref=F.doc(db,'kids',s.id),snap=await F.getDoc(ref),have=snap.exists()?snap.data():null;
+  for(const k of await keysOf(s)){const d=await F.getDoc(F.doc(db,'reports',k));if(!d.exists())continue;
+    const{sibs,...own}=d.data();
+    if(!have){await F.setDoc(ref,own);return}
+    const ids=new Set((have.stories||[]).map(x=>x.id||x.createdAt)),old=(own.stories||[]).filter(x=>!ids.has(x.id||x.createdAt));
+    const add={...(old.length?{stories:byNewest([...(have.stories||[]),...old]).slice(0,REPORT_STORY_LIMIT)}:{}),...(own.photo&&!have.photo?{photo:own.photo}:{})};
+    if(Object.keys(add).length)await F.setDoc(ref,add,{merge:true});
+    return}
 }
 async function approveGuardian(uid,sids){
   const students=sids.map(id=>S.students.find(s=>s.id===id)).filter(Boolean);
@@ -1997,7 +2007,7 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='reportCamera')return reportPhotoSheet(storyRecipients(),'전체 수업');
   if(t.dataset.photo)return reportPhotoSheet(t.dataset.photo);
   if(t.id==='pub')return publish();
-  if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n처음 오시면 "처음 왔어요"를 눌러 비밀번호를 만들어 주세요.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
+  if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n처음 오시면 "처음 왔어요"를 눌러 가입 신청을 해 주세요. 도장에서 확인한 뒤 열립니다.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
     navigator.clipboard.writeText(txt).then(()=>toast('복사했어요. 에듀패밀리 공지에 붙여넣으세요')).catch(()=>{sheet(`<h3>공지 문구</h3><textarea style="min-height:220px">${esc(txt)}</textarea>`)});return}
 });
 $('#view').addEventListener('input',e=>{
