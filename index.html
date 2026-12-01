@@ -488,10 +488,14 @@ const phonesOf=s=>[...new Map([s.phone,s.phone2].filter(p=>digits(p).length>=10)
 const keysOf=s=>Promise.all(phonesOf(s).map(p=>parentKey(s.name,p)));
 async function syncReports(o,n){ // 이름·번호가 바뀐 뒤 리포트 위치 맞추기. 이어지는 번호가 있으면 true
   const a=await keysOf(o),b=await keysOf(n),kept=a.filter(k=>b.includes(k));
-  let donor;for(const k of kept){const d=await F.getDoc(F.doc(db,'reports',k));if(d.exists()){donor=d.data();break}}
+  let donor;for(const k of kept){const d=await F.getDoc(F.doc(db,'reports',k));if(d.exists()){donor=d.data();delete donor.sibs;break}} // 새 번호에는 이전 형제를 넘기지 않음
   if(donor)for(const k of b.filter(k=>!a.includes(k)))await F.setDoc(F.doc(db,'reports',k),donor);
   for(const k of a.filter(k=>!b.includes(k)))await F.deleteDoc(F.doc(db,'reports',k));
   return kept.length>0}
+// 형제 = 보호자 번호가 같은 원생. 형제 리포트는 올릴 때 내 문서 안(sibs)에 같이 담는다 (보안규칙·로그인 키 그대로)
+function famGroups(list){const m=new Map();for(const s of list)for(const p of phonesOf(s)){const d=digits(p);if(!m.has(d))m.set(d,[]);m.get(d).push(s)}return m}
+const sibsOf=(fam,s,p)=>[...new Map((fam.get(digits(p))||[]).filter(x=>normName(x.name)!==normName(s.name)).map(x=>[normName(x.name),x])).values()];
+const sibNote=list=>{const fam=famGroups(S.students);return list.some(s=>s&&phonesOf(s).some(p=>sibsOf(fam,s,p).length))?' · 형제 페이지는 «리포트 올리기»를 다시 눌러야 바뀌어요':''};
 const phoneSig=s=>normName(s.name)+'|'+phonesOf(s).map(digits).sort().join(',');
 const app=initializeApp(firebaseConfig);
 const auth=A.getAuth(app);
@@ -608,7 +612,7 @@ function parentLogin(){
    <label>${pmode==='join'?'사용할 비밀번호 (6자리 이상)':'비밀번호'}</label><input id="pPw" type="password" ${pmode==='join'?'autocomplete="new-password"':'autocomplete="current-password"'}>
    ${pmode==='join'?'<label>비밀번호 확인</label><input id="pPw2" type="password" autocomplete="new-password">':''}
    <label class="keep"><input type="checkbox" id="pKeep" checked> 아이디 기억 · 자동 로그인</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'비밀번호 만들고 보기':'리포트 보기'}</button>
-   <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제가 있으면 아이마다 따로 만들어 주세요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
+   <div class="note">${pmode==='join'?'처음 한 번만 비밀번호를 만들면, 다음부터는 같은 비밀번호로 들어와요. 형제는 부모 번호가 같으면 한 아이로만 만들어도 같이 보여요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   // 지도진 입구(숨김): 맨 위 엠블럼을 3초 안에 5번 누르면 지도진 로그인
@@ -652,7 +656,9 @@ function parentReport(){
   const nav=$('#nav');
   nav.classList.remove('hide');
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button><button data-notice><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button>`;
-  nav.querySelector('[data-notice]').onclick=()=>noticeSheet(report&&report.name);
+  let page=0;
+  const pages=()=>report?[report,...(report.sibs||[])]:[];
+  nav.querySelector('[data-notice]').onclick=()=>noticeSheet((pages()[page]||report)?.name);
   nav.querySelector('[data-intro]').onclick=()=>{entered=false;route()};
   let active='report';
   let report;
@@ -679,8 +685,12 @@ function parentReport(){
       }
       return;
     }
-    view.innerHTML=report.updatedAt?reportHtml(report,stories):'<div class="card empty">아직 올라온 성장 리포트가 없어요.</div>';
-    bindReportStories(stories);
+    const all=pages();if(!all[page])page=0;
+    const kid=all[page],mine=page?[]:stories; // 수련 사진은 로그인한 아이 것만
+    const tabs=all.length>1?`<div class="chips" role="group" aria-label="아이 선택">${all.map((k,i)=>`<button type="button" class="chip ${i===page?'on':''}" aria-pressed="${i===page}" data-kid="${i}">${i+1} · ${esc(k.name)}</button>`).join('')}</div>`:'';
+    view.innerHTML=tabs+(kid.updatedAt?reportHtml(kid,mine):'<div class="card empty">아직 올라온 성장 리포트가 없어요.</div>');
+    view.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{page=+b.dataset.kid;window.scrollTo(0,0);render()});
+    bindReportStories(mine);
   }
   nav.querySelectorAll('[data-parent-tab]').forEach(button=>button.onclick=()=>{
     active=button.dataset.parentTab;
@@ -933,7 +943,7 @@ function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
  <details open><summary><span><span class="step">매달</span>측정부터 리포트까지</span></summary><ol>
   <li><b>측정하는 날 (사범님 폰)</b> — 측정 입력 탭 → 날짜 확인 → 부 선택 → 숫자 입력(측정기는 이름 옆 <b>📷</b>로 화면을 찍고 확인) → <b>한 번에 저장</b>. 안 잰 칸은 비워 두세요.</li>
   <li><b>측정이 다 끝나면 (PC)</b> — 에듀 › 측정 데이터에서 <b>올릴 날짜 화면</b>을 열고 <b>빈문서 출력</b>으로 파일 받기 → 측정 입력 탭 맨 아래 "에듀에 올릴 엑셀 만들기"에서 그 파일 고르기 → 내려받아진 파일을 에듀 <b>엑셀파일 업로드</b>에 올리기.</li>
-  <li><b>리포트 올리기</b> — 리포트 탭에서 아이별 피드백 확인 → 필요하면 <b>사범님 한마디</b> 적기 (자동 저장 · 원생 탭 › 아이 이름에서도 가능) → <b>리포트 올리기</b> 버튼.</li>
+  <li><b>리포트 올리기</b> — 리포트 탭에서 아이별 피드백 확인 → 필요하면 <b>사범님 한마디</b> 적기 (자동 저장 · 원생 탭 › 아이 이름에서도 가능) → <b>리포트 올리기</b> 버튼. <b>부모 번호가 같은 아이</b>는 형제로 묶여 학부모 화면에 1·2 페이지로 나와요(묶음이 바뀌면 올리기 전에 명단을 확인). 번호를 고쳤으면 다시 올려 주세요.</li>
   <li><b>학부모 안내</b> — 리포트 탭 <b>학부모 공지 문구 복사</b> → 에듀 소식(공지)에 붙여넣기.</li></ol></details>
  <details><summary><span><span class="step">매일</span>부모님 알림 · 학부모 화면 확인</span></summary><ul>
   <li>오른쪽 위 <b>🔔 알림</b> — 오늘과 내일 이후의 결석·지각·변동. <b>확인</b>은 사람마다 따로이고, 지우기는 큰사범님만. 휴대폰 알림은 울리지 않아요.</li>
@@ -1002,7 +1012,7 @@ async function deleteMany(ids){
   const list=S.students.filter(x=>ids.has(x.id));const ops=[];
   for(const s of list){ops.push(F.doc(db,'students',s.id));recsOf(s.id).forEach(r=>ops.push(F.doc(db,'records',r.id)));for(const k of await keysOf(s))ops.push(F.doc(db,'reports',k))}
   busy=true;try{for(let i=0;i<ops.length;i+=450){const b=F.writeBatch(db);ops.slice(i,i+450).forEach(d=>b.delete(d));await b.commit()}
-    S.students=S.students.filter(x=>!ids.has(x.id));S.records=S.records.filter(r=>!ids.has(r.sid));S.sel=null;toast(`${list.length}명 삭제했어요`)}catch(e){console.error(e);toast('삭제하지 못했어요')}
+    S.students=S.students.filter(x=>!ids.has(x.id));S.records=S.records.filter(r=>!ids.has(r.sid));toast(`${list.length}명 삭제했어요`+sibNote(list));S.sel=null}catch(e){console.error(e);toast('삭제하지 못했어요')}
   busy=false;renderAdmin()}
 // 키가 지난 기록보다 작으면 저장할 수 없음 (다시 측정)
 function hWarn(sid,v){const p=recsOf(sid).filter(r=>r.date<S.qdate&&r.h).sort((a,b)=>a.h-b.h).pop(),n=+v;
@@ -1331,10 +1341,11 @@ function studentSheet(id){
       if(moved){try{keyChanged=!await syncReports(s,o)}catch(e){console.error(e);syncFail=true}
         if(keyChanged){delete o.publishedAt;await F.setDoc(F.doc(db,'students',s.id),o)}}
       const i=S.students.findIndex(x=>x.id===s.id);i>=0?S.students[i]={id:s.id,...o}:S.students.push({id:s.id,...o});bg.remove();
-      toast(syncFail?'저장했지만 리포트를 옮기지 못했어요. 리포트 올리기를 눌러 주세요':keyChanged?'저장했어요. 이름·번호가 바뀌어 리포트를 다시 올리고, 학부모님은 "처음 왔어요"로 새로 만들어야 해요':'저장했어요');renderAdmin()}catch(e){toast('저장하지 못했어요')}};
+      const sn=moved?sibNote([s,o]):'';
+      toast((syncFail?'저장했지만 리포트를 옮기지 못했어요. 리포트 올리기를 눌러 주세요':keyChanged?'저장했어요. 이름·번호가 바뀌어 리포트를 다시 올리고, 학부모님은 "처음 왔어요"로 새로 만들어야 해요':'저장했어요')+sn);renderAdmin()}catch(e){toast('저장하지 못했어요')}};
   const d=bg.querySelector('#f_del');if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='한 번 더 누르면 삭제';return}
     try{await F.deleteDoc(F.doc(db,'students',s.id));for(const r of recsOf(s.id))await F.deleteDoc(F.doc(db,'records',r.id));for(const k of await keysOf(s))await F.deleteDoc(F.doc(db,'reports',k));
-      S.students=S.students.filter(x=>x.id!==s.id);S.records=S.records.filter(r=>r.sid!==s.id);bg.remove();toast('삭제했어요');renderAdmin()}catch(e){toast('삭제하지 못했어요')}}}
+      S.students=S.students.filter(x=>x.id!==s.id);S.records=S.records.filter(r=>r.sid!==s.id);bg.remove();toast('삭제했어요'+sibNote([s]));renderAdmin()}catch(e){toast('삭제하지 못했어요')}}}
 function bulkSheet(){
   const bg=sheet(`<h3>명단 한 번에 넣기</h3><div class="note" style="margin-top:0">엑셀에서 <b>이름 · 생년월일 · 성별 · 부 · 보호자번호</b> 순서로 열을 맞춘 뒤, 표를 복사해서 아래에 붙여넣으세요. 한 줄에 한 명. 쉼표로 써도 돼요.</div>
   <textarea id="bk" style="min-height:180px" placeholder="김다한	2016-11-05	남	3시부	010-1234-5678"></textarea><div id="bkPrev" class="note"></div>
@@ -1384,7 +1395,7 @@ async function importRoster(file){
         ops.push([o.id,nx])}
       for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(db);ops.slice(i,i+400).forEach(([id,o])=>b.set(F.doc(db,'students',id),o));await b.commit()}
       for(const[id,o]of ops){const i=S.students.findIndex(x=>x.id===id);i>=0?S.students[i]={id,...o}:S.students.push({id,...o})}
-      bg.remove();toast(`새로 ${add.length}명, 바뀜 ${upd.length}명 적용했어요`);renderAdmin()}catch(e){console.error(e);toast('적용하지 못했어요');bg.querySelector('#rmOk').disabled=false}}}
+      bg.remove();toast(`새로 ${add.length}명, 바뀜 ${upd.length}명 적용했어요`+(upd.length?sibNote(S.students):''));renderAdmin()}catch(e){console.error(e);toast('적용하지 못했어요');bg.querySelector('#rmOk').disabled=false}}}
 async function exportEdu(file,month){
   let X,wb;try{X=await xl();wb=X.read(await file.arrayBuffer())}catch(e){console.error(e);toast('엑셀을 읽지 못했어요');return}
   const sn=wb.SheetNames[0],ws=wb.Sheets[sn],rg=X.utils.decode_range(ws['!ref']);
@@ -1530,7 +1541,7 @@ async function peekReport(sid){
   try{const snap=await F.getDoc(F.doc(db,'reports',(await keysOf(st))[0])),r=snap.exists()?snap.data():null;
     if(!r||!r.updatedAt){box.innerHTML='<div class="card empty">아직 올라온 리포트가 없어요. «리포트 올리기»를 눌러 주세요.</div>';return}
     const stories=reportStories(r).filter(x=>!x.audience);
-    box.innerHTML=`<div class="banner">학부모는 <b>${esc(st.name)}</b> / <b>${esc(phonesOf(st).join(' 또는 '))}</b> 로 로그인해야 이 화면이 보여요.</div>`+reportHtml(r,stories);
+    box.innerHTML=`<div class="banner">학부모는 <b>${esc(st.name)}</b> / <b>${esc(phonesOf(st).join(' 또는 '))}</b> 로 로그인해야 이 화면이 보여요.${r.sibs?.length?`<br>형제 페이지: ${esc(r.sibs.map(x=>x.name).join(', '))}`:''}</div>`+reportHtml(r,stories);
     bindReportStories(stories,box)}
   catch(e){console.error(e);box.innerHTML=`<div class="card empty">불러오지 못했어요${esc(why(e))}</div>`}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-peek]');if(b)peekReport(b.dataset.peek)});
@@ -1540,7 +1551,7 @@ const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','
 function daysBetween(a,b){const out=[],d=new Date(a+'T00:00:00');while(ymd(d)<=b&&out.length<=14){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
 function noticeSheet(name){
   const key=S.user.email.split('@')[0];
-  const bg=sheet(`<h3>📩 사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
+  const bg=sheet(`<h3>📩 ${name?esc(name)+' · ':''}사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
    <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
    <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
@@ -1619,12 +1630,26 @@ async function saveQuick(){
     ops.forEach(o=>{const i=S.records.findIndex(r=>r.id===o.id);i>=0?S.records[i]=o:S.records.push(o)});S.records=S.records.filter(r=>!dels.includes(r.id));S.qd={};
     toast([ops.length?`${ops.length}명 저장했어요`:'',dels.length?`${dels.length}명 기록을 지웠어요`:''].filter(Boolean).join(' · '))}catch(e){console.error(e);toast('저장하지 못했어요')}
   busy=false;renderAdmin()}
-async function publish(){
-  const l=byCls(sorted()).filter(s=>recsOf(s.id).length&&phonesOf(s).length);
+async function publish(okSig){
+  const fam=famGroups(S.students),has=x=>recsOf(x.id).length;
+  const set=new Set(byCls(sorted()).filter(x=>has(x)&&phonesOf(x).length));
+  for(const x of [...set])for(const p of phonesOf(x))for(const y of sibsOf(fam,x,p))set.add(y); // 다른 부의 형제도 같이
+  const l=[...set],groups=new Map(); // 묶음 확인은 부 선택과 상관없이 전체 기준
+  for(const x of S.students)for(const p of phonesOf(x)){
+    const names=[...new Set(fam.get(digits(p)).map(y=>y.name))].sort();
+    if(names.length>1&&!groups.has(names.join()))groups.set(names.join(),`${names.join(' · ')} (번호 끝 ${digits(p).slice(-4)})${new Set(names.map(n=>normName(n)[0])).size>1?' ⚠️ 성이 달라요':''}`)}
+  const sig=[...groups.keys()].sort().join('/');let seen='';try{seen=localStorage.getItem('erudaFam')||''}catch(e){}
+  if(sig&&sig!==seen&&sig!==okSig){
+    const bg=sheet(`<h3>형제로 묶이는 아이 ${groups.size}묶음</h3><div class="note" style="margin-top:0">부모 번호가 같으면 학부모가 서로의 리포트를 보게 돼요. 남남이 있으면 취소하고 번호를 고쳐 주세요.</div>
+      <div class="fb" style="max-height:45vh;overflow:auto;font-size:.9rem">${esc([...groups.values()].join('\n'))}</div>
+      <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="famOk">맞아요, 올리기</button></div>`);
+    bg.querySelector('[data-x]').onclick=()=>bg.remove();
+    bg.querySelector('#famOk').onclick=()=>{try{localStorage.setItem('erudaFam',sig)}catch(e){}bg.remove();publish(sig)};
+    return}
   busy=true;renderAdmin();const now=new Date().toISOString();
   try{for(let i=0;i<l.length;i+=150){const b=F.writeBatch(db);
-      for(const s of l.slice(i,i+150)){
-        for(const k of await keysOf(s))b.set(F.doc(db,'reports',k),reportData(s,now),{merge:true});
+      for(const s of l.slice(i,i+150)){const keys=await keysOf(s),ph=phonesOf(s);
+        keys.forEach((k,j)=>b.set(F.doc(db,'reports',k),{...reportData(s,now),sibs:sibsOf(fam,s,ph[j]).map(y=>reportData(y,now))},{merge:true})); // sibs는 비어도 항상 씀(옛 형제 지우기)
         b.set(F.doc(db,'students',s.id),{...Object.fromEntries(Object.entries(s).filter(([k])=>k!=='id')),publishedAt:now})}
       await limit(b.commit())}
     l.forEach(s=>s.publishedAt=now);toast(`${l.length}명 리포트를 올렸어요`)}catch(e){console.error(e);toast('올리지 못했어요'+why(e))}
