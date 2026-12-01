@@ -466,11 +466,12 @@ async function installApp(){
 window.addEventListener('appinstalled',()=>{try{localStorage.setItem('erudaInstalled','1')}catch(e){}document.querySelector('#installTop')?.remove()});
 // 앱으로 열었거나 설치한 기기는 안 띄움. 브라우저가 '설치 가능'이라고 하면(지웠다면) 다시 띄움
 const needInstall=()=>{if(inApp())return false;try{return!!installEvent||!localStorage.getItem('erudaInstalled')}catch(e){return true}};
-function installPromo(){ // 위쪽 버튼은 설치 전까지 계속, 팝업은 이 기기에서 처음 한 번만
+function installPromo(ask=true){ // 위쪽 버튼은 설치 전까지 계속, 팝업은 학부모만 이 기기에서 처음 한 번
   document.querySelector('#installTop')?.remove();
   if(!needInstall())return;
   const top=document.createElement('button');top.type='button';top.id='installTop';top.className='installTop';top.textContent='📲 이루다 앱 설치하기';top.onclick=installApp;
   $('#view').before(top);
+  if(!ask)return;
   try{if(localStorage.getItem('erudaAsked'))return;localStorage.setItem('erudaAsked','1')}catch(e){}
   const bg=sheet(`<h3>📲 이루다 앱을 설치해 주세요</h3><div class="note" style="margin-top:0">바탕화면의 이루다 아이콘으로 우리 아이 리포트와 수업 사진을 바로 볼 수 있어요.</div><button class="btn full" style="margin-top:14px;font-size:1.1rem" data-in>앱 설치하기</button><button class="btn ghost full" style="margin-top:8px" data-later>다음에 할게요</button>`);
   bg.querySelector('[data-later]').onclick=()=>bg.remove();
@@ -566,6 +567,7 @@ let stopParentReport;
 async function route(){
   stopParentReport?.();
   stopParentReport=undefined;
+  document.querySelector('#installTop')?.remove();
   const u=S.user;
   if(isAdminPage()){
     if(!u||u.email.endsWith('@'+PARENT_DOMAIN))return adminLogin();
@@ -747,6 +749,7 @@ function renderAdmin(){
   document.body.classList.toggle('wide',S.tab==='quick');
   $('#view').innerHTML={notices:vNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff}[S.tab]();
   $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.remove('hide');$('#bell').classList.toggle('on',S.tab==='notices');noticeBadge();
+  installPromo(false);
   if(S.tab==='stories')loadAdminStories();
   if(active==='search'){const s=$('#search');if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
 }
