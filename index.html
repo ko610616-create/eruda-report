@@ -1169,11 +1169,15 @@ $('#view').addEventListener('input',e=>{if(e.target.id!=='qSearch')return;S.qq=e
 function vQuick(){
   const l=byCls(sorted());
   const ex=sid=>S.records.find(r=>r.sid===sid&&r.date===S.qdate)||{};
+  const mon=S.qdate.slice(0,7),inMon=S.records.filter(r=>r.date.slice(0,7)===mon),md=d=>+d.slice(5,7)+'/'+ +d.slice(8,10);
+  const days=[...new Set(inMon.map(r=>r.date))].sort(),cnt=d=>new Set(inMon.filter(r=>r.date===d).map(r=>r.sid)).size;
+  const other=sid=>inMon.filter(r=>r.sid===sid&&r.date!==S.qdate).sort((a,b)=>a.date<b.date?1:-1)[0]||null; // 이 날 안 쟀으면 같은 달 가장 최근 기록
   const cols=['h','w',...(S.qfit?FK:[])];const lab={h:'키',w:'몸무게',...Object.fromEntries(FIT.map(f=>[f.k,f.s]))};
   return`<input type="date" id="qDate" value="${S.qdate}" style="margin-bottom:10px"><input type="search" id="qSearch" placeholder="이름 검색" aria-label="이름 검색" value="${esc(S.qq||'')}" style="margin-bottom:10px">${chips()}
+  ${days.length?`<div class="chips" style="flex-wrap:wrap" role="group" aria-label="이달 측정한 날"><span class="meta" style="align-self:center">${+mon.slice(5)}월 측정한 날</span>${days.map(d=>`<button type="button" class="chip ${d===S.qdate?'on':''}" data-qday="${d}">${md(d)} · ${cnt(d)}명</button>`).join('')}</div>`:''}
   <div class="note" style="margin:0 0 8px">키·몸무게 옆으로 밀면 <b>체력 5종목</b> 칸이 있어요 (10m·멀리뛰기·윗몸·모아·번갈아).</div><div class="card" style="overflow-x:auto"><div style="min-width:${S.qfit?600:0}px">
    <div class="qhead"><div class="qname" style="flex:1;min-width:64px">이름</div><div style="width:40px;text-align:center">사진</div>${cols.map(c=>`<div style="width:${c==='h'?74:64}px;text-align:center">${lab[c]||c}</div>`).join('')}</div>
-   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{};return`<div class="qrow" data-qn="${esc(s.name)}" style="${qHide(s.name||'')}"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}</div><button type="button" class="cam" data-cam="${s.id}" aria-label="${esc(s.name)} 측정기 화면 찍기">📷</button>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??'')}" style="width:${c==='h'?74:64}px">`).join('')}</div><div class="note" role="status" data-hw="${s.id}" data-qn="${esc(s.name)}" style="color:var(--bad);font-weight:700;margin:0;${qHide(s.name||'')}">${hWarn(s.id,d.h??r.h)}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
+   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{},o=r.id?null:other(s.id);return`<div class="qrow" data-qn="${esc(s.name)}" style="${qHide(s.name||'')}"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}${o?`<div class="meta" style="font-weight:400">${md(o.date)} 측정함</div>`:''}</div><button type="button" class="cam" data-cam="${s.id}" aria-label="${esc(s.name)} 측정기 화면 찍기">📷</button>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??'')}" placeholder="${o&&o[c]?esc(o[c]):''}" style="width:${c==='h'?74:64}px">`).join('')}</div><div class="note" role="status" data-hw="${s.id}" data-qn="${esc(s.name)}" style="color:var(--bad);font-weight:700;margin:0;${qHide(s.name||'')}">${hWarn(s.id,d.h??r.h)}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
   </div></div>
   <button class="btn full" id="qSave" ${busy?'disabled':''}>${busy?'저장 중…':'한 번에 저장'}</button>
   <div class="note">키 cm · 몸무게 kg · 10m 초 · 멀리뛰기 cm · 윗몸·모아·번갈아 회. 안 잰 칸은 비워 두거나 0을 넣으세요. 잘못 넣은 숫자는 칸을 지우고 저장하면 지워져요. 같은 날짜 기록은 덮어써요. 저장 후 "리포트" 탭에서 학부모에게 올려주세요.</div>
@@ -1997,6 +2001,7 @@ $('#view').addEventListener('click',e=>{
     const bg=sheet(`<h3>${names.length}명을 삭제할까요?</h3><div class="note" style="margin-top:0">${names.slice(0,30).map(esc).join(', ')}${names.length>30?' 외 '+(names.length-30)+'명':''}</div><div class="banner" style="margin-top:10px">측정 기록과 학부모 리포트도 함께 지워지고 되돌릴 수 없어요.</div><div class="row" style="margin-top:14px"><button class="btn ghost grow" id="dX">취소</button><button class="btn danger grow" id="dOk">${names.length}명 삭제</button></div>`);
     bg.querySelector('#dX').onclick=()=>bg.remove();bg.querySelector('#dOk').onclick=()=>{bg.remove();deleteMany(new Set(S.sel))};return}
   if(t.dataset.cls!==undefined){if(S.tab==='quick')qDraft();S.cls=t.dataset.cls;return renderAdmin()}
+  if(t.dataset.qday){qDraft();S.qd={};S.qdate=t.dataset.qday;return renderAdmin()}
   if(t.id==='newS')return studentSheet(null);
   if(t.dataset.edit)return studentSheet(t.dataset.edit);
   if(t.id==='bulk')return bulkSheet();
