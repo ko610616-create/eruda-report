@@ -1209,10 +1209,10 @@ function vQuick(){
   ${days.length?`<div class="chips" style="flex-wrap:wrap" role="group" aria-label="이달 측정한 날"><span class="meta" style="align-self:center">${+mon.slice(5)}월 측정한 날</span>${days.map(d=>`<button type="button" class="chip ${d===S.qdate?'on':''}" data-qday="${d}">${md(d)} · ${cnt(d)}명</button>`).join('')}</div>`:''}
   <div class="note" style="margin:0 0 8px">키·몸무게 옆으로 밀면 <b>체력 5종목</b> 칸이 있어요 (10m·멀리뛰기·윗몸·모아·번갈아).</div><div class="card" style="overflow-x:auto"><div style="min-width:${S.qfit?600:0}px">
    <div class="qhead"><div class="qname" style="flex:1;min-width:64px">이름</div><div style="width:40px;text-align:center">사진</div>${cols.map(c=>`<div style="width:${c==='h'?74:64}px;text-align:center">${lab[c]||c}</div>`).join('')}</div>
-   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{},o=r.id?null:other(s.id);return`<div class="qrow" data-qn="${esc(s.name)}" style="${qHide(s.name||'')}"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}${o?`<div class="meta" style="font-weight:400">${md(o.date)} 측정함</div>`:''}</div><button type="button" class="cam" data-cam="${s.id}" aria-label="${esc(s.name)} 측정기 화면 찍기">📷</button>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??'')}" placeholder="${o&&o[c]?esc(o[c]):''}" style="width:${c==='h'?74:64}px">`).join('')}</div><div class="note" role="status" data-hw="${s.id}" data-qn="${esc(s.name)}" style="color:var(--bad);font-weight:700;margin:0;${qHide(s.name||'')}">${hWarn(s.id,d.h??r.h)}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
+   ${l.length?l.map(s=>{const r=ex(s.id),d=(S.qd||{})[s.id]||{},o=r.id?null:other(s.id),cy=monthCarry(s.id,S.qdate);return`<div class="qrow" data-qn="${esc(s.name)}" style="${qHide(s.name||'')}"><div style="flex:1;min-width:64px" class="name qname">${esc(s.name)}${o?`<div class="meta" style="font-weight:400">${md(o.date)} 측정값</div>`:''}</div><button type="button" class="cam" data-cam="${s.id}" aria-label="${esc(s.name)} 측정기 화면 찍기">📷</button>${cols.map(c=>`<input type="number" inputmode="decimal" step="${c==='run'?0.01:0.1}" data-q="${s.id}" data-k="${c}" value="${esc(d[c]??r[c]??cy[c]??'')}" style="width:${c==='h'?74:64}px${d[c]===undefined&&r[c]===undefined&&cy[c]!==undefined?';color:#8a8f98':''}">`).join('')}</div><div class="note" role="status" data-hw="${s.id}" data-qn="${esc(s.name)}" style="color:var(--bad);font-weight:700;margin:0;${qHide(s.name||'')}">${hWarn(s.id,d.h??r.h)}</div>`}).join(''):'<div class="empty">원생을 먼저 등록해 주세요</div>'}
   </div></div>
   <button class="btn full" id="qSave" ${busy?'disabled':''}>${busy?'저장 중…':'한 번에 저장'}</button>
-  <div class="note">키 cm · 몸무게 kg · 10m 초 · 멀리뛰기 cm · 윗몸·모아·번갈아 회. 안 잰 칸은 비워 두거나 0을 넣으세요. 잘못 넣은 숫자는 칸을 지우고 저장하면 지워져요. 같은 날짜 기록은 덮어써요. 저장 후 "리포트" 탭에서 학부모에게 올려주세요.</div>
+  <div class="note">키 cm · 몸무게 kg · 10m 초 · 멀리뛰기 cm · 윗몸·모아·번갈아 회. 안 잰 칸은 비워 두거나 0을 넣으세요. <b>회색 숫자는 이번 달 다른 날 기록</b>이에요(달이 바뀌면 비워져요). 그대로 두면 이 날짜에는 저장되지 않고, 고치면 이 날짜 기록이 돼요. 잘못 넣은 숫자는 칸을 지우고 저장하면 지워져요. 같은 날짜 기록은 덮어써요. 저장 후 "리포트" 탭에서 학부모에게 올려주세요.</div>
   <div class="card" style="margin-top:14px"><h2>📤 에듀에 올릴 엑셀 만들기</h2>
    <label>몇 월 기록을 보낼까요?</label><input type="month" id="eduMonth" value="${S.qdate.slice(0,7)}">
    <button class="btn full" id="eduGo" style="margin-top:10px">에듀 빈문서 골라서 만들기</button><input type="file" id="eduFile" accept=".xls,.xlsx" class="hide">
@@ -1945,14 +1945,19 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-nok]
     else{await F.deleteDoc(ref);S.notices=(S.notices||[]).filter(x=>x.id!==id)}renderAdmin()}
   catch(err){console.error(err);b.disabled=false;toast('처리하지 못했어요'+why(err))}});
 
+function monthCarry(sid,date){const c={},m=date.slice(0,7);
+  S.records.filter(r=>r.sid===sid&&r.date!==date&&r.date.slice(0,7)===m).sort((a,b)=>a.date<b.date?-1:1).forEach(r=>{
+    ['h','w'].forEach(k=>{if(has(r,k))c[k]=r[k]});FK.forEach(k=>{if(hv(r,k))c[k]=r[k]})});return c} // 같은 달 다른 날 기록, 나중 날짜가 우선
 function qDraft(){S.qd=S.qd||{};document.querySelectorAll('[data-q]').forEach(el=>{(S.qd[el.dataset.q]=S.qd[el.dataset.q]||{})[el.dataset.k]=el.value})}
 async function saveQuick(){
   qDraft();const ops=[],dels=[];let bad=0;const badMsg=[];const LAB={h:'키',w:'몸무게',...Object.fromEntries(FIT.map(f=>[f.k,f.l]))};
   document.querySelectorAll('[data-q]').forEach(el=>el.style.borderColor='');
   for(const[sid,vals]of Object.entries(S.qd||{})){
     const empty=([k,v])=>v===''||(FI[k]&&+v===0); // 빈칸·체력 0 = 안 잼(에듀 방식)
-    const entries=Object.entries(vals).filter(e=>!empty(e));
-    const old=S.records.find(r=>r.sid===sid&&r.date===S.qdate);if(!old&&!entries.length)continue;
+    const old=S.records.find(r=>r.sid===sid&&r.date===S.qdate),cy=monthCarry(sid,S.qdate);
+    // 다른 날 값을 그대로 보여 준 칸은 이 날짜 기록으로 복사하지 않음
+    const entries=Object.entries(vals).filter(e=>!empty(e)&&!(old?.[e[0]]===undefined&&cy[e[0]]!==undefined&&+e[1]===+cy[e[0]]));
+    if(!old&&!entries.length)continue;
     const o=old?{...old}:{id:uid(),sid,date:S.qdate};let ok=true;
     Object.entries(vals).filter(empty).forEach(([k])=>delete o[k]); // 칸을 비우고 저장하면 그 기록을 지움
     for(const[k,v]of entries){const n=+v;const lim=k==='h'?[50,220]:k==='w'?[5,150]:FI[k].lim;
