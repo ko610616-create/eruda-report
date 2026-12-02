@@ -136,6 +136,39 @@ details[open] summary:after{content:"－"}
 details .a{padding:0 16px 16px 42px;color:#4a4443;font-size:.93rem;line-height:1.72}
 details .a p:last-child{margin-bottom:0}
 
+/* trial form */
+.trial{background:linear-gradient(168deg,#fff,#FBF3F0);border:1px solid #EBD9D6;border-radius:20px;padding:22px 18px;box-shadow:0 16px 40px -34px rgba(160,30,44,.9);scroll-margin-top:76px}
+.trial .intro{margin:0;font-size:.94rem;color:#4a4443;line-height:1.68}
+.trial .intro b{color:var(--pri)}
+.trial .badge-row{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.trial .badge-row li{font-size:.76rem;font-weight:800;color:#8A6A2C;background:#FBF3E3;border:1px solid #EFE0C6;border-radius:999px;padding:4px 10px}
+.field{margin-top:16px}
+.field>label,.field .lbl,.field>fieldset>legend{display:block;font-size:.86rem;font-weight:800;letter-spacing:-.01em;color:var(--ink);margin:0 0 7px;padding:0}
+.field .req{color:var(--pri);font-weight:900;margin-left:2px}
+.field .opt{color:var(--muted);font-weight:700;font-size:.78rem;margin-left:3px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.inp{display:block;width:100%;-webkit-appearance:none;appearance:none;background:#fff;border:1px solid #E3D8D4;border-radius:12px;padding:12px 14px;color:var(--ink);font-family:inherit;font-size:1rem;line-height:1.5;transition:border-color .12s ease,box-shadow .12s ease}
+.inp::placeholder{color:#B4A7A4}
+.inp:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px rgba(160,30,44,.12)}
+textarea.inp{min-height:78px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chips .chip{position:relative;display:inline-flex;cursor:pointer}
+.chips input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.chips .chip span{display:inline-flex;align-items:center;border:1px solid #E3D8D4;background:#fff;border-radius:999px;padding:9px 14px;font-size:.9rem;font-weight:700;color:#5A5251;pointer-events:none;transition:background .12s ease,border-color .12s ease,color .12s ease}
+.chips input:checked+span{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.chips input:focus-visible+span{box-shadow:0 0 0 3px rgba(160,30,44,.2)}
+.chips input:focus-visible:checked+span{box-shadow:inset 0 0 0 1px var(--pri),0 0 0 3px rgba(160,30,44,.2)}
+.field .err{display:none;margin:7px 0 0;font-size:.8rem;font-weight:700;color:#B3261E}
+.field.bad .inp{border-color:#DC4A3D;background:#FFF8F7}
+.field.bad .chips .chip span{border-color:#DC4A3D}
+.field.bad .err{display:block}
+.preview{margin:0;padding:14px 15px;background:#fff;border:1px dashed #D9C6C1;border-radius:14px;font-size:.87rem;line-height:1.7;color:#413B3A;white-space:pre-wrap;overflow-wrap:anywhere}
+.actions{display:grid;gap:8px;margin-top:16px}
+.actions .btn{width:100%;font-family:inherit;cursor:pointer;-webkit-appearance:none;appearance:none}
+@media(min-width:540px){.actions{grid-template-columns:1fr 1fr}.actions .btn.wide{grid-column:1/-1}}
+.trial .status{margin:9px 0 0;font-size:.84rem;font-weight:800;color:var(--ok);min-height:1.2em}
+.trial .help{margin:8px 0 0;font-size:.79rem;color:var(--muted);line-height:1.62}
+
 /* contact */
 .contact{background:linear-gradient(160deg,#fff,#FBF3F1);border:1px solid #EBD9D6;border-radius:20px;padding:24px 20px;text-align:center}
 .contact h2{justify-content:center}
@@ -178,7 +211,7 @@ footer a{font-weight:700}
         <li>하원초·금상초·단남초 셔틀</li>
       </ul>
       <div class="cta">
-        <a class="btn pri" href="tel:031-751-5812">1일 무료 체험 예약 <span class="sub">031-751-5812</span></a>
+        <a class="btn pri" href="#trial">1일 무료 체험 신청 <span class="sub">문자로 30초</span></a>
         <a class="btn ghost" href="https://map.naver.com/p/search/%EA%B2%BD%EA%B8%B0%EB%8F%84%20%EC%84%B1%EB%82%A8%EC%8B%9C%20%EC%A4%91%EC%9B%90%EA%B5%AC%20%EA%B8%88%EA%B4%91%EB%A1%9C%2071" target="_blank" rel="noopener">네이버 지도에서 보기</a>
       </div>
 
@@ -187,6 +220,72 @@ footer a{font-weight:700}
         <p><b>월·수·금은 품새 수련, 요일마다 다른 전문 수업</b>인성교육 · 파워점핑 줄넘기 · BRAIN WORK · 겨루기 · 레크레이션을 한 주에 만나요.</p>
       </div>
     </header>
+
+    <section class="trial" id="trial" aria-labelledby="s-trial">
+      <h2 id="s-trial"><span class="tag">무료 체험</span>🥋 1일 무료 체험 신청</h2>
+      <p class="intro">체험은 <b>예약제</b>로 진행해요. 아이 정보를 몇 가지만 적고 <b>문자로 신청</b>하시면, 원장·사범님이 확인 후 체험 날짜를 문자로 안내드립니다. 편한 복장으로 오시면 됩니다.</p>
+      <ul class="badge-row">
+        <li>체험비 0원</li>
+        <li>등록 시 도복 증정</li>
+        <li>셔틀 상담 가능</li>
+      </ul>
+
+      <form id="trialForm" novalidate>
+        <div class="field" id="f-name">
+          <label for="t-name">아이 이름 <span class="req">*</span></label>
+          <input class="inp" id="t-name" name="childName" type="text" maxlength="20" autocomplete="name" placeholder="예) 김하준">
+          <p class="err" id="e-name">아이 이름을 적어 주세요.</p>
+        </div>
+
+        <div class="field" id="f-group">
+          <fieldset>
+            <legend>연령 · 구분 <span class="req">*</span></legend>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="group" value="유치부(5~7세)"><span>유치부 5~7세</span></label>
+              <label class="chip"><input type="radio" name="group" value="초등부"><span>초등부</span></label>
+              <label class="chip"><input type="radio" name="group" value="중·고등부"><span>중·고등부</span></label>
+            </div>
+            <p class="err" id="e-group">연령·구분을 선택해 주세요.</p>
+          </fieldset>
+        </div>
+
+        <div class="field" id="f-day">
+          <fieldset>
+            <legend>희망 요일 <span class="req">*</span></legend>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="day" value="평일(셔틀 시간대)"><span>평일 · 셔틀 시간대</span></label>
+              <label class="chip"><input type="radio" name="day" value="토요일"><span>토요일</span></label>
+              <label class="chip"><input type="radio" name="day" value="상담 후 결정"><span>상담 후 정할래요</span></label>
+            </div>
+            <p class="err" id="e-day">희망 요일을 선택해 주세요.</p>
+          </fieldset>
+        </div>
+
+        <div class="field" id="f-phone">
+          <label for="t-phone">보호자 연락처 <span class="req">*</span></label>
+          <input class="inp" id="t-phone" name="phone" type="tel" inputmode="tel" maxlength="13" autocomplete="tel" placeholder="010-1234-5678">
+          <p class="err" id="e-phone">연락처를 정확히 적어 주세요. (숫자 9자리 이상)</p>
+        </div>
+
+        <div class="field">
+          <label for="t-memo">메모 <span class="opt">선택</span></label>
+          <textarea class="inp" id="t-memo" name="memo" rows="3" maxlength="200" placeholder="예) 6살 남아, 처음 배워요 / 3시 이후 수업 희망"></textarea>
+        </div>
+
+        <div class="field">
+          <p class="lbl">보낼 신청 문구</p>
+          <p class="preview" id="t-preview" aria-live="polite"></p>
+        </div>
+
+        <div class="actions">
+          <button class="btn pri wide" type="button" id="t-sms">💬 문자로 신청하기 <span class="sub">010-6367-5209</span></button>
+          <button class="btn ghost" type="button" id="t-copy">📋 신청 문구 복사</button>
+          <a class="btn ghost" href="tel:031-751-5812">☎ 도장으로 전화 예약</a>
+        </div>
+        <p class="status" id="t-status" role="status" aria-live="polite"></p>
+        <p class="help">‘문자로 신청하기’를 누르면 문자 앱에 신청 내용이 채워집니다. <b>전송 버튼만</b> 눌러 주세요. PC에서는 ‘신청 문구 복사’ 후 문자·카카오톡으로 보내시면 됩니다. 입력한 내용은 서버에 저장되지 않습니다.</p>
+      </form>
+    </section>
 
     <section aria-labelledby="s-basic">
       <h2 id="s-basic"><span class="tag">기본 정보</span>도장 안내</h2>
@@ -238,7 +337,7 @@ footer a{font-weight:700}
         <div class="prog"><h3>파워점핑 줄넘기</h3><p>태권도 수업과 함께하는 줄넘기 프로그램. 리듬과 체력을 동시에 키우고, 매주 화요일 파워점핑 줄넘기 수업이 진행됩니다.</p></div>
         <div class="prog"><h3>인성·체력 맞춤 지도</h3><p>월요일 인성교육, 수요일 BRAIN WORK, 목요일 실전 겨루기와 발차기, 금요일 레크레이션까지 요일마다 다른 전문 프로그램을 만나요.</p></div>
         <div class="prog"><h3>주말 특강</h3><p>토요일에는 주말 특강을 운영합니다(10:00~15:00). 주중에 오기 어려운 아이도 주말에 집중해서 배울 수 있어요. 일정은 전화로 확인해 주세요.</p></div>
-        <div class="prog"><h3>1일 무료 체험 · 도복 증정</h3><p>체험은 <strong>예약제</strong>로 진행합니다. 편한 복장으로 오시면 되고, 등록하시면 <strong>도복을 증정</strong>합니다. 전화로 원하는 날짜를 예약해 주세요.</p></div>
+        <div class="prog"><h3>1일 무료 체험 · 도복 증정</h3><p>체험은 <strong>예약제</strong>로 진행합니다. 편한 복장으로 오시면 되고, 등록하시면 <strong>도복을 증정</strong>합니다. <a href="#trial">신청서 작성하기 →</a></p></div>
         <div class="prog"><h3>안심 셔틀 운행</h3><p>하원초·금상초·단남초 등 인근 학교와 병설유치원·어린이집 아이들을 셔틀로 태우고 내려 줍니다. 노선·시간표는 전화 상담으로 안내드려요.</p></div>
       </div>
     </section>
@@ -286,7 +385,7 @@ footer a{font-weight:700}
         </details>
         <details>
           <summary><span class="q">Q.</span>무료 체험과 도복 증정은 어떻게 받나요?</summary>
-          <div class="a"><p><strong>1일 무료 체험</strong>은 예약제로 진행합니다. 전화(031-751-5812)로 원하는 날짜와 시간을 예약하시고 편한 복장으로 오시면 됩니다. 체험 후 등록하시면 <strong>도복을 증정</strong>해 드립니다.</p></div>
+          <div class="a"><p><strong>1일 무료 체험</strong>은 예약제로 진행합니다. 위의 <a href="#trial">체험 신청 폼</a>에 아이 이름·연령·연락처를 적어 <strong>문자로 바로 신청</strong>하시거나, 전화(031-751-5812)로 원하는 날짜와 시간을 예약하시면 됩니다. 편한 복장으로 오시고, 체험 후 등록하시면 <strong>도복을 증정</strong>해 드립니다.</p></div>
         </details>
         <details>
           <summary><span class="q">Q.</span>줄넘기 수업도 함께 하나요?</summary>
@@ -312,6 +411,7 @@ footer a{font-weight:700}
       <a class="big" href="tel:031-751-5812">031-751-5812</a>
       <p>1일 무료 체험은 예약제 · 등록 시 도복 증정<br>월~금 12:00~21:00 / 토 10:00~15:00 / 일요일 휴무</p>
       <div class="links">
+        <a href="#trial">체험 신청서 작성</a>
         <a href="https://blog.naver.com/eruda_tk" target="_blank" rel="noopener">네이버 블로그</a>
         <a href="https://www.instagram.com/eruda_tk/" target="_blank" rel="noopener">인스타그램</a>
         <a href="/">이루다 성장 리포트</a>
@@ -457,6 +557,144 @@ footer a{font-weight:700}
     }
   ]
 }
+</script>
+
+<script>
+(function(){
+  var form = document.getElementById('trialForm');
+  if(!form) return;
+  var nameEl = document.getElementById('t-name'),
+      telEl  = document.getElementById('t-phone'),
+      memoEl = document.getElementById('t-memo'),
+      preview= document.getElementById('t-preview'),
+      status = document.getElementById('t-status'),
+      SMS_NUM = '01063675209';
+
+  function pick(n){
+    var el = form.querySelector('input[name="' + n + '"]:checked');
+    return el ? el.value : '';
+  }
+  function build(){
+    var m = memoEl.value.replace(/\s+/g,' ').trim(),
+        lines = ['[경희대 이루다 태권도 · 1일 무료 체험 신청]',''];
+    lines.push('아이 이름: ' + (nameEl.value.trim() || '-'));
+    lines.push('연령/구분: ' + (pick('group') || '-'));
+    lines.push('희망 요일: ' + (pick('day') || '-'));
+    lines.push('보호자 연락처: ' + (telEl.value.trim() || '-'));
+    if(m) lines.push('메모: ' + m);
+    return lines.join('\n');
+  }
+  function render(){ preview.textContent = build(); }
+  form.addEventListener('input', render);
+  form.addEventListener('change', render);
+  render();
+
+  /* 전화번호 자동 하이픈 (입력 완료 시) */
+  telEl.addEventListener('blur', function(){
+    var d = telEl.value.replace(/[^0-9]/g,'').slice(0,11);
+    if(d.length < 4){ return; }
+    var f;
+    if(d.length <= 7){ f = d.slice(0,3) + '-' + d.slice(3); }
+    else { f = d.slice(0,3) + '-' + d.slice(3, d.length-4) + '-' + d.slice(-4); }
+    if(f !== telEl.value){ telEl.value = f; render(); }
+  });
+
+  function setBad(id, bad){
+    var box = document.getElementById(id);
+    if(box) box.classList.toggle('bad', !!bad);
+  }
+  function say(msg, color){
+    status.textContent = msg;
+    status.style.color = color || '';
+  }
+  function validate(){
+    var bad = [];
+    var nBad = !nameEl.value.trim();
+    setBad('f-name', nBad); if(nBad) bad.push(nameEl);
+
+    var gBad = !pick('group');
+    setBad('f-group', gBad); if(gBad) bad.push(form.querySelector('input[name="group"]'));
+
+    var dBad = !pick('day');
+    setBad('f-day', dBad); if(dBad) bad.push(form.querySelector('input[name="day"]'));
+
+    var pBad = telEl.value.replace(/[^0-9]/g,'').length < 9;
+    setBad('f-phone', pBad); if(pBad) bad.push(telEl);
+
+    return bad;
+  }
+  function jumpTo(el){
+    try{ el.focus({preventScroll:true}); }catch(e){ try{ el.focus(); }catch(e2){} }
+    var box = el.closest('.field') || el;
+    try{ box.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){ box.scrollIntoView(); }
+  }
+
+  /* 문자 보내기 */
+  function smsUrl(text){
+    var body = encodeURIComponent(text), ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return 'sms:' + SMS_NUM + (isIOS ? '&body=' : '?body=') + body;
+  }
+  document.getElementById('t-sms').addEventListener('click', function(){
+    var bad = validate();
+    if(bad.length){
+      say('* 표시된 항목을 먼저 채워 주세요. 그래야 신청 내용이 문자에 담깁니다.', '#B3261E');
+      jumpTo(bad[0]);
+      return;
+    }
+    say('문자 앱을 여는 중…');
+    window.location.href = smsUrl(build());
+    window.setTimeout(function(){
+      say('문자 앱이 열리면 전송 버튼만 눌러 주세요. 열리지 않으면 ‘신청 문구 복사’로 보내실 수 있습니다.');
+    }, 1500);
+  });
+
+  /* 복사 (PC·모바일 모두) */
+  function legacyCopy(t){
+    var ta = document.createElement('textarea');
+    ta.value = t;
+    ta.setAttribute('readonly','');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0';
+    document.body.appendChild(ta);
+    var ok = false;
+    try{
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      ok = document.execCommand('copy');
+    }catch(e){ ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  document.getElementById('t-copy').addEventListener('click', function(){
+    var text = build();
+    function done(ok){
+      if(ok) say('신청 문구를 복사했어요. 문자·카카오톡에 붙여넣어 보내 주세요.', '#1f9d55');
+      else   say('자동 복사가 안 됐어요. 위 신청 문구를 길게 눌러 직접 복사해 주세요.', '#B3261E');
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(legacyCopy(text)); });
+    } else {
+      done(legacyCopy(text));
+    }
+  });
+
+  /* 오류 표시는 사용자가 고치면 바로 지움 */
+  form.addEventListener('input', function(e){
+    var box = e.target.closest && e.target.closest('.field');
+    if(box && box.classList.contains('bad')){
+      var stillBad = false;
+      if(box.id === 'f-name') stillBad = !nameEl.value.trim();
+      else if(box.id === 'f-phone') stillBad = telEl.value.replace(/[^0-9]/g,'').length < 9;
+      else if(box.id === 'f-group') stillBad = !pick('group');
+      else if(box.id === 'f-day') stillBad = !pick('day');
+      if(!stillBad) box.classList.remove('bad');
+    }
+  });
+  form.addEventListener('change', function(e){
+    var box = e.target.closest && e.target.closest('.field');
+    if(box && box.classList.contains('bad')) box.classList.remove('bad');
+  });
+})();
 </script>
 </body>
 </html>
