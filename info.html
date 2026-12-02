@@ -274,7 +274,7 @@ footer a{font-weight:700}
 
         <div class="field">
           <p class="lbl">보낼 신청 문구</p>
-          <p class="preview" id="t-preview" aria-live="polite"></p>
+          <p class="preview" id="t-preview"></p>
         </div>
 
         <div class="actions">
@@ -585,8 +585,9 @@ footer a{font-weight:700}
     return lines.join('\n');
   }
   function render(){ preview.textContent = build(); }
-  form.addEventListener('input', render);
-  form.addEventListener('change', render);
+  function clearSay(){ if(status.textContent){ status.textContent=''; status.style.color=''; } }
+  form.addEventListener('input', function(){ render(); clearSay(); });
+  form.addEventListener('change', function(){ render(); clearSay(); });
   render();
 
   /* 전화번호 자동 하이픈 (입력 완료 시) */
