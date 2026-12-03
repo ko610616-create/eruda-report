@@ -544,8 +544,46 @@ const db=F.getFirestore(app);
 const PUSH_ENABLED=false;
 const BROADCAST_MESSAGES=Object.freeze({"band":"밴드 공지사항을 확인해 주세요.","schedule":"도장 일정 안내를 확인해 주세요.","event":"행사 및 특강 안내를 확인해 주세요.","general":"도장 공지사항을 확인해 주세요."});
 const PUSH_VAPID_KEY='';
-let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null;
+let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false;
 const pushOptKey='eruda-push-opt-in-v1';
+const pushIos=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function pushSupportMessage(){
+  if(pushIos()&&!inApp())return '아이폰·아이패드는 Safari 공유 메뉴에서 홈 화면에 추가한 뒤 앱을 열어 주세요.';
+  if(!window.isSecureContext||!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))return '크롬 또는 지원되는 홈 화면 앱에서 열어 주세요.';
+  if(Notification.permission==='denied')return '알림이 차단되어 있어요. 휴대폰의 앱·사이트 알림 설정에서 허용해 주세요.';
+  return '';
+}
+function requestPushPermission(){
+  const problem=pushSupportMessage();if(problem)throw Error(problem);
+  // Call immediately within the actual button click, before any SDK or network awaits.
+  return Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission();
+}
+function signupPushHtml(){
+  if(!PUSH_ENABLED||PARENT_TEST||demoHash())return '';
+  return '<div class="note" style="margin-top:14px"><b>🔔 도장 알림 받기 (선택)</b><div>새 성장 리포트와 도장 공지사항을 휴대폰으로 받을 수 있어요.</div><button type="button" class="btn ghost full" id="joinPush" style="margin-top:8px">알림 받기</button><div id="joinPushStatus" class="meta" role="status" style="margin-top:6px"></div></div>';
+}
+function parentPushHtml(){
+  if(!pushEligible())return '';
+  if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')return '';
+  return '<div class="card" style="margin-bottom:12px"><h2>🔔 도장 알림 받기</h2><div class="note">성장 리포트와 도장 공지를 놓치지 않도록 알림을 켜 주세요.</div><button type="button" class="btn full" data-push-enable style="margin-top:10px">알림 받기</button><div class="meta" data-push-status role="status" style="margin-top:6px"></div></div>';
+}
+function bindParentPush(view){
+  const b=view.querySelector('[data-push-enable]');if(!b)return;
+  b.onclick=()=>enablePushNow(view.querySelector('[data-push-status]'));
+}
+async function enablePushNow(status){
+  if(!pushEligible()||pushRequesting)return false;
+  const report=t=>{if(status?.isConnected)status.textContent=t;else toast(t)};
+  const uid=S.user.uid;pushRequesting=true;
+  try{
+    const permission=await requestPushPermission();
+    if(permission!=='granted'){report('알림을 허용해 주세요. 가입과 리포트 이용은 계속할 수 있어요.');return false}
+    if(!pushEligible()||S.user.uid!==uid)return false;
+    try{localStorage.setItem(pushOptKey,uid)}catch(e){}
+    const ok=await registerPush();report(ok?'알림 받기가 설정되었어요.':'등록하지 못했어요. 다시 눌러 주세요.');showPushButton();return ok;
+  }catch(e){report(e.message||'알림을 등록하지 못했어요.');return false}
+  finally{pushRequesting=false}
+}
 const pushReadsDone=new Set(),pushReadsPending=new Set();
 function reportPushMonth(r){
   const months=(r.records||[]).map(x=>String(x.date||'').slice(0,7)).filter(x=>/^\d{4}-(0[1-9]|1[0-2])$/.test(x)).sort();
@@ -586,8 +624,8 @@ async function registerPush(){
   if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='broadcast'?(Object.hasOwn(BROADCAST_MESSAGES,payload.data.preset)?BROADCAST_MESSAGES[payload.data.preset]:'새 도장 공지사항이 있어요.'):payload.data?.kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
   return true;
 }
-function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent='🔔 푸시 설정';
-  try{if(activePushOwner!==S.user.uid&&localStorage.getItem(pushOptKey)===S.user.uid&&window.Notification?.permission==='granted'&&!pushRefreshing){pushRefreshing=registerPush().catch(e=>console.warn('push refresh failed',e)).finally(()=>pushRefreshing=null)}}catch(e){}
+function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent=activePushOwner===S.user.uid&&window.Notification?.permission==='granted'?'🔔 알림 설정':'🔔 알림 받기';
+  try{if(activePushOwner!==S.user.uid&&localStorage.getItem(pushOptKey)===S.user.uid&&window.Notification?.permission==='granted'&&!pushRefreshing&&!pushRequesting){pushRefreshing=registerPush().catch(e=>console.warn('push refresh failed',e)).finally(()=>pushRefreshing=null)}}catch(e){}
 }
 async function pushSettings(){
   if(!pushEligible())return;
@@ -595,7 +633,7 @@ async function pushSettings(){
   const bg=sheet('<h3>🔔 휴대폰 알림</h3><div class="note">새 리포트 또는 지도진 알림을 받을 수 있어요. 잠금 화면에는 원생 이름과 상세 내용이 표시되지 않아요.</div><button class="btn full" data-enable style="margin-top:12px">알림 받기</button><button class="btn ghost full" data-disable style="margin-top:8px">알림 끄기</button><div class="note" data-status role="status"></div><button class="btn ghost full" data-close style="margin-top:8px">닫기</button>');
   const status=bg.querySelector('[data-status]'),enable=bg.querySelector('[data-enable]'),disable=bg.querySelector('[data-disable]');
   bg.querySelector('[data-close]').onclick=()=>bg.remove();
-  enable.onclick=async()=>{enable.disabled=disable.disabled=true;try{const permission=await Notification.requestPermission();if(permission!=='granted'){status.textContent='브라우저 설정에서 알림 권한을 허용해 주세요.';return}status.textContent=await registerPush()?'이 기기 알림 등록 완료':'등록하지 못했어요. 설정을 확인해 주세요.'}catch(e){status.textContent='알림 등록 실패: '+(e.message||e.code||'오류')}finally{enable.disabled=disable.disabled=false}};
+  enable.onclick=async()=>{enable.disabled=disable.disabled=true;try{await enablePushNow(status)}finally{enable.disabled=disable.disabled=false}};
   disable.onclick=async()=>{disable.disabled=enable.disabled=true;try{status.textContent=await disablePush(S.user?.uid)?'이 기기 알림 등록을 해제했어요.':'해제하지 못했어요. 다시 시도해 주세요.'}finally{disable.disabled=enable.disabled=false}};
 }
 
@@ -702,7 +740,7 @@ $('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';w
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
-$('#pushOpt').onclick=()=>pushSettings();
+$('#pushOpt').onclick=()=>{if(!pushEligible())return;if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')pushSettings();else enablePushNow()};
 $('#logout').onclick=async()=>{if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
@@ -765,7 +803,7 @@ function parentLogin(){
    <label>보호자 휴대폰 번호</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
    <label>${pmode==='join'?'사용할 비밀번호 (6자리 이상)':'비밀번호'}</label><input id="pPw" type="password" ${pmode==='join'?'autocomplete="new-password"':'autocomplete="current-password"'}>
    ${pmode==='join'?'<label>비밀번호 확인</label><input id="pPw2" type="password" autocomplete="new-password">':''}
-   <label class="keep"><input type="checkbox" id="pKeep" checked> ${PARENT_TEST?'이 탭에서 테스트 로그인 유지':'아이디 기억 · 자동 로그인'}</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'가입 신청하기':'리포트 보기'}</button>
+   ${pmode==='join'?signupPushHtml():''}<label class="keep"><input type="checkbox" id="pKeep" checked> ${PARENT_TEST?'이 탭에서 테스트 로그인 유지':'아이디 기억 · 자동 로그인'}</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'가입 신청하기':'리포트 보기'}</button>
    <div class="note">${pmode==='join'?'신청하면 큰사범님이 확인한 뒤 리포트가 열려요. 형제는 한 번만 신청해 주세요. 이미 쓰시던 분은 «로그인»으로 들어오시면 돼요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
@@ -781,7 +819,16 @@ function parentLogin(){
   // 이 기기에 이름·번호만 기억 (비밀번호는 저장하지 않음)
   try{const m=JSON.parse(parentIdStorage.getItem(parentIdKey));if(m){$('#pName').value=m.name;$('#pPhone').value=m.phone}}catch(e){}
   if(demoHash()&&demoAllowed()){$('#pGo').disabled=true;return}
+  let joinPushConsent=false,joinPushPending=false;
+  const joinPush=$('#joinPush');
+  if(joinPush)joinPush.onclick=async()=>{
+    if(joinPushPending)return;joinPushPending=true;joinPush.disabled=true;const status=$('#joinPushStatus');
+    try{joinPushConsent=await requestPushPermission()==='granted';status.textContent=joinPushConsent?'허용 완료 · 가입 신청하면 이 계정에 연결됩니다.':'알림 허용 없이도 가입할 수 있어요.';joinPush.textContent=joinPushConsent?'✓ 알림 허용 완료':'알림 받기'}
+    catch(e){status.textContent=e.message||'알림 설정을 확인해 주세요.'}
+    finally{joinPushPending=false;joinPush.disabled=false}
+  };
   $('#pGo').onclick=async()=>{
+    if(joinPushPending){toast('알림 권한 선택을 마친 뒤 가입해 주세요.');return}
     const name=$('#pName').value,phone=$('#pPhone').value,pw=$('#pPw').value;
     if(!normName(name)||digits(phone).length<10){toast('아이 이름과 휴대폰 번호를 확인해 주세요');return}
     if(pw.length<6){toast('비밀번호는 6자리 이상이에요');return}
@@ -802,6 +849,7 @@ function parentLogin(){
         const uid=auth.currentUser?auth.currentUser.uid:S.user.uid,ref=F.doc(db,'guardians',uid);
         if((await F.getDoc(ref)).exists())toast('이미 신청하신 번호예요');
         else{await F.setDoc(ref,{...apply,email:mine,status:'pending',sponsor:'',via:'signup',createdAt:new Date().toISOString()});toast('가입 신청을 보냈어요')}
+        if(PUSH_ENABLED&&!PARENT_TEST&&joinPushConsent&&auth.currentUser?.uid===uid){try{localStorage.setItem(pushOptKey,uid)}catch(e){}if(S.user?.uid===uid)showPushButton()}
       }else{
         try{await A.signInWithEmailAndPassword(auth,email,pw)}
         catch(e){if(!/invalid-credential|wrong-password|user-not-found/.test(String(e?.code)))throw e;await A.signInWithEmailAndPassword(auth,mine,pw)}
@@ -847,7 +895,7 @@ function parentReport(demo=null){
       noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo);return}
     view.dataset.p='';
     if(state==='error'){view.innerHTML='<div class="card empty">불러오지 못했어요. 새로고침해 주세요.</div>';return}
-    if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`;return}
+    if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`+(!demo?parentPushHtml():'');if(!demo)bindParentPush(view);return}
     if(state==='blocked'){view.innerHTML=`<div class="card"><h2>지금은 볼 수 없어요</h2><div class="fb">도장에 문의해 주세요. ${esc(DOJO.tel)}</div></div>`;return}
     const all=pages();
     if(state==='loading'||(kids&&kids.some(k=>!k.loaded&&!k.denied))||!all.length){view.innerHTML='<div class="empty">불러오는 중…</div>';return}
@@ -867,7 +915,7 @@ function parentReport(demo=null){
     }
     const mine=kids||!page?reportStories(kid).filter(story=>!story.audience):[]; // 승인 전 형제 페이지에는 개인 사진 없음
     const tabs=all.length>1?`<div class="chips" role="group" aria-label="아이 선택">${all.map((k,i)=>`<button type="button" class="chip ${i===page?'on':''}" aria-pressed="${i===page}" data-kid="${i}">${i+1} · ${esc(k.name)}</button>`).join('')}</div>`:'';
-    view.innerHTML=tabs+(kid.updatedAt?reportHtml(kid,mine):'<div class="card empty">아직 올라온 성장 리포트가 없어요.</div>');
+    view.innerHTML=(!demo?parentPushHtml():'')+tabs+(kid.updatedAt?reportHtml(kid,mine):'<div class="card empty">아직 올라온 성장 리포트가 없어요.</div>');if(!demo)bindParentPush(view);
     view.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{page=+b.dataset.kid;window.scrollTo(0,0);render()});
     bindReportStories(mine);
     if(!demo&&active==='report')markReportPushRead(kid);
