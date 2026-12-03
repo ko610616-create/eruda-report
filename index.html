@@ -2088,11 +2088,11 @@ async function verifyNoticeWriter(uid){
   return canWriteNotice()&&S.user.uid===uid?staffDisplay(v.name||'지도진').slice(0,20):null;
 }
 // Local, deterministic classification. No external AI API or new data access.
-const STAFF_NOTE_CATEGORIES=['결석','지각','조퇴','시간 변경','차량 변동','상담·업무','기타'];
+const STAFF_NOTE_CATEGORIES=['결석','지각','조퇴','시간 변경','차량 변동','등·하원','상담·업무','기타'];
 function staffNoteCategory(t){
-  const tests=[['결석',/결석|못\s*(?:가|오|갑|옵|나오)|(?:수업|등원)\s*(?:쉬|불참)|쉬겠습니다|안\s*(?:갑니다|옵니다)/],['지각',/지각|늦게|늦을|늦겠/],['조퇴',/조퇴|일찍\s*(?:하원|귀가|가|나가)/],['시간 변경',/시간\s*(?:변경|변동|조정)|(?:수업|스케줄|일정|부)\s*(?:변경|변동|조정)|\d+\s*시부\s*(?:로|에\s*변경)|다른\s*(?:시간|부)/],['차량 변동',/차량|도보|걸어서|걸어\s*(?:등원|하원|가|오)|픽업|태워|데리러|직접\s*(?:등원|하원)|등하원|등원|하원/],['상담·업무',/상담|준비|확인\s*부탁|회의|업무|공지|전달\s*부탁|수업\s*전|청소|정리/]];
+  const tests=[['결석',/결석|못\s*(?:가|오|갑|옵|나오)|(?:수업|등원)\s*(?:쉬|불참)|쉬겠습니다|안\s*(?:갑니다|옵니다)/],['지각',/지각|늦게|늦을|늦겠/],['조퇴',/조퇴|일찍\s*(?:하원|귀가|가|나가)/],['시간 변경',/시간\s*(?:변경|변동|조정)|(?:수업|스케줄|일정|부)\s*(?:변경|변동|조정)|\d+\s*시부\s*(?:로|에\s*변경)|다른\s*(?:시간|부)/],['차량 변동',/차량|도보|걸어서|걸어\s*(?:등원|하원|가|오)|픽업|태워|데리러|직접\s*(?:등원|하원)/],['상담·업무',/상담|준비|확인\s*부탁|회의|업무|공지|전달\s*부탁|수업\s*전|청소|정리/]];
   const found=tests.filter(([,p])=>p.test(t)).map(([k])=>k);
-  return found.length?found.join(' / '):'기타';
+  return found.length?found.join(' / '):/등원|하원|등하원|귀가/.test(t)?'등·하원':'기타';
 }
 function staffNoteNames(text,students){
   const list=students.map(s=>String(s.name||'').trim().replace(/\s+/g,'')).filter(n=>n.length>=2);
@@ -2118,7 +2118,7 @@ function classifyStaffNotes(raw,students){
     for(const part of pieces){
       const names=staffNoteNames(part,students),prev=blocks.at(-1);
       // Continuation lines retain the previous subject. New named lines start a new task.
-      if(prev&&!names.length&&(/^(?:다음\s*주|내일도|이후|그리고|또한|나머지|두\s*명|둘\s*다|모두|추가로|변경\s*후|기존대로)/.test(part)||/^(?:실장님|사범님|원장님|상담실장님)[.!]?$/.test(prev))){blocks[blocks.length-1]+='\n'+part}
+      if(prev&&(/^(?:실장님|사범님|원장님|상담실장님)[.!]?$/.test(prev)||!names.length&&(/^(?:다음\s*주|내일도|이후|그리고|또한|나머지|두\s*명|둘\s*다|모두|추가로|변경\s*후|기존대로)/.test(part)||/(?:하구요|하고요|이며|이고|하고|해서|하셔서|라서|해서요|다음은)[,.]?\s*$/.test(prev)))){blocks[blocks.length-1]+='\n'+part}
       else blocks.push(part);
     }
   }
