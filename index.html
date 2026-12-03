@@ -632,6 +632,9 @@ function feedback(st,recs){
 const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:true,search:''};
 let busy=false;
 let showAdminIntro=false; // Preserve explicit, permitted home navigation.
+let parentDemo=null;
+const demoAllowed=()=>!PARENT_TEST&&loaded&&S.owner===true&&!!S.user&&auth.currentUser?.uid===S.user.uid&&parentDemo?.uid===S.user.uid;
+const demoHash=()=>/^#parent-preview(?:-intro)?$/.test(location.hash);
 function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!(isAdminPage()&&loaded&&(S.owner||S.canHome)));$('#bell').classList.add('hide')}
 $('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';window.scrollTo(0,0);renderAdmin()};
 // 사용법(숨김): 사범님 화면에서 제목을 3초 안에 5번 누르기
@@ -641,9 +644,10 @@ $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=
 $('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
+else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid)masterReportsUid=null;S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -651,6 +655,18 @@ async function route(){
   stopParentReport=undefined;
   document.querySelector('#installTop')?.remove();
   const u=S.user;
+  if(!PARENT_TEST){
+    $('#testBar').hidden=true;
+    if(demoHash()&&demoAllowed()){
+      $('#testBar').hidden=false;
+      $('#testBar .meta').textContent=parentDemo.label+' · 알리기는 실제 전달 · 가족 초대는 모의 테스트';
+      document.body.classList.remove('at-door','wide');
+      if(location.hash==='#parent-preview-intro')return parentLogin();
+      $('#view').ontouchstart=null;$('#view').ontouchend=null;
+      return parentReport(parentDemo);
+    }
+    parentDemo=null;
+  }
   if(PARENT_TEST&&u&&!isParentEmail(u.email)){await A.signOut(auth);return}
   if(PARENT_TEST&&location.hash.startsWith('#admin'))history.replaceState(null,'',location.pathname+location.search);
   const invite=location.hash.match(/^#invite=([0-9a-f]{64})$/);
@@ -676,7 +692,7 @@ async function route(){
 var pmode='login';
 let entered=PARENT_TEST; // 테스트 모드에서만 기존 테스트 세션으로 바로 진입
 const isParent=()=>!!S.user&&isParentEmail(S.user.email);
-function showDoor(on){if(on&&isParent()){entered=true;document.body.classList.remove('at-door');window.scrollTo(0,0);route();return}
+function showDoor(on){if(on&&demoHash()&&demoAllowed()){location.hash='#parent-preview';return}if(on&&isParent()){entered=true;document.body.classList.remove('at-door');window.scrollTo(0,0);route();return}
   if(document.body.classList.contains('at-door')===on)return;document.body.classList.toggle('at-door',on);window.scrollTo(0,0)}
 function parentLogin(){
   setHeader(DOJO.name,false);$('#nav').classList.add('hide');
@@ -692,7 +708,7 @@ function parentLogin(){
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   // 지도진 입구(숨김): 맨 위 엠블럼을 3초 안에 5번 누르면 지도진 로그인
-  let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];if(!PARENT_TEST)location.hash='#admin'}};
+  let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];if(!PARENT_TEST&&!demoHash())location.hash='#admin'}};
   $('#goForm').onclick=()=>showDoor(true);
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
   // 손가락으로 오른쪽→왼쪽: 로그인, 왼쪽→오른쪽: 도장 소개
@@ -702,6 +718,7 @@ function parentLogin(){
   $('#view').querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pmode=b.dataset.pm;parentLogin()});
   // 이 기기에 이름·번호만 기억 (비밀번호는 저장하지 않음)
   try{const m=JSON.parse(parentIdStorage.getItem(parentIdKey));if(m){$('#pName').value=m.name;$('#pPhone').value=m.phone}}catch(e){}
+  if(demoHash()&&demoAllowed()){$('#pGo').disabled=true;return}
   $('#pGo').onclick=async()=>{
     const name=$('#pName').value,phone=$('#pPhone').value,pw=$('#pPw').value;
     if(!normName(name)||digits(phone).length<10){toast('아이 이름과 휴대폰 번호를 확인해 주세요');return}
@@ -736,9 +753,9 @@ function parentLogin(){
       $('#pGo').disabled=false}
   }}
 
-function parentReport(){
-  setHeader(DOJO.name,true);
-  installPromo();
+function parentReport(demo=null){
+  setHeader(DOJO.name,!demo);
+  installPromo(!demo);
   const nav=$('#nav');
   $('#view').dataset.p='';
   nav.classList.remove('hide');
@@ -760,10 +777,10 @@ function parentReport(){
     if(active==='family'||active==='notice'){ // 가족 관리·알리기는 아래 창이 아니라 화면 전체로
       if(view.dataset.p===active)return; // 입력 중에 다시 그리지 않음
       view.dataset.p=active;
-      if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true);return}
+      if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true,demo);return}
       const k=pages()[page]||pages()[0];
       if(!k){view.innerHTML='<div class="card empty">도장 승인 뒤에 보낼 수 있어요.</div>';return}
-      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true);return}
+      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo);return}
     view.dataset.p='';
     if(state==='error'){view.innerHTML='<div class="card empty">불러오지 못했어요. 새로고침해 주세요.</div>';return}
     if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`;return}
@@ -790,8 +807,13 @@ function parentReport(){
     bindReportStories(mine);
   }
   nav.querySelectorAll('[data-parent-tab]').forEach(button=>button.onclick=()=>{active=button.dataset.parentTab;window.scrollTo(0,0);render()});
-  nav.querySelector('[data-intro]').onclick=()=>{entered=false;route()};
+  nav.querySelector('[data-intro]').onclick=()=>{if(demo){location.hash='#parent-preview-intro';return}entered=false;route()};
   parentBack=()=>{active='report';window.scrollTo(0,0);render()};
+  if(demo){
+    me={status:'approved',sponsor:''};kids=[{sid:demo.sid,name:demo.data.name,from:'',loaded:true,data:demo.data}];shared=demo.stories;state='ok';render();
+    stopParentReport=()=>{clearTimeout(expiryTimer);parentBack=()=>{}};
+    return;
+  }
   function watchStories(){subs.push(F.onSnapshot(F.collection(db,'stories'),snap=>{shared=snap.docs.map(d=>({...d.data(),id:d.id}));if(active==='stories')render()},e=>console.error(e)))}
   function startLegacy(){
     kids=null;state='loading';watchStories();
@@ -848,7 +870,7 @@ function shareInvite(token){
   const copy=()=>navigator.clipboard.writeText(url).then(()=>toast('초대 링크를 복사했어요')).catch(()=>prompt('이 링크를 복사해 보내 주세요',url));
   navigator.share?navigator.share({title:'이루다 태권도 가족 초대',text,url}).catch(e=>{if(e?.name!=='AbortError')copy()}):copy();
 }
-async function familySheet(me,kids,asPage){
+async function familySheet(me,kids,asPage,demo=null){
   const sheet=asPage?pageSheet:window.__sheet;
   const own=kids.filter(k=>k.from==='');
   if(!(me?.status==='approved'&&!me.sponsor&&own.length)){
@@ -864,6 +886,7 @@ async function familySheet(me,kids,asPage){
     <div id="ivList" class="note">보낸 초대를 불러오는 중…</div><button class="btn ghost full" style="margin-top:12px" data-x>닫기</button>`);
   bg.querySelector('[data-x]').onclick=()=>bg.remove();
   const list=async()=>{const box=bg.querySelector('#ivList');
+    if(demo){box.innerHTML='<b>테스트 초대 · 실제 발송 안 됨</b>'+demo.invites.map(v=>'<div class="meta">'+esc(v.name)+' ('+esc(v.relation)+') · 모의 초대</div>').join('');return}
     try{const docs=(await F.getDocs(F.query(F.collection(db,'invites'),F.where('from','==',S.user.uid)))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>msOf(b.createdAt)-msOf(a.createdAt));
       box.innerHTML=docs.length?'<b>보낸 초대</b>'+docs.slice(0,10).map(v=>`<div class="row" style="margin-top:8px"><span class="grow">${esc(v.name)} (${esc(v.relation)}) · ${inviteState(v)}</span>${inviteState(v)==='대기 중'?`<button type="button" class="btn ghost sm" data-ivs="${v.id}">보내기</button><button type="button" class="btn danger sm" data-ivc="${v.id}">취소</button>`:''}</div>`).join(''):'아직 보낸 초대가 없어요.';
       box.querySelectorAll('[data-ivs]').forEach(b=>b.onclick=()=>shareInvite(b.dataset.ivs));
@@ -873,6 +896,7 @@ async function familySheet(me,kids,asPage){
     const sids=[...bg.querySelectorAll('[data-ivk]:checked')].map(x=>x.dataset.ivk);
     if(!name||phone.length<10||phone.length>11){toast('성함과 휴대폰 번호를 확인해 주세요');return}
     if(!sids.length){toast('보여 줄 아이를 골라 주세요');return}
+    if(demo){if(!demoAllowed()||parentDemo!==demo)return;demo.invites.push({name,relation:bg.querySelector('#ivRel').value});await list();toast('모의 초대를 만들었어요. 실제 링크는 발송하지 않아요');return}
     const email=await guardEmail(phone);
     if(email===S.user.email){toast('내 번호가 아닌 초대할 분의 번호를 넣어 주세요');return}
     const token=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -1775,6 +1799,24 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]'
 // ---------- 큰사범님 전용 전체 학부모 리포트 (기존 Firebase 인증 유지) ----------
 let masterReportsUid=null;
 function masterAllowed(){return isAdminPage()&&loaded&&S.owner===true&&!!S.user&&auth.currentUser?.uid===S.user.uid}
+async function startParentDemo(){
+  if(!masterAllowed())return;
+  const ownerUid=S.user.uid,button=$('#parentTest');if(button)button.disabled=true;
+  try{
+    await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));
+    if(!masterAllowed()||S.user.uid!==ownerUid)return;
+    const candidates=S.students.filter(s=>normName(s.name)==='실험용');
+    const st=candidates.length===1?candidates[0]:null;
+    let data,stories=[];
+    if(st){const snap=await F.getDoc(F.doc(db,'kids',st.id));data=snap.exists()&&snap.data().updatedAt?snap.data():reportData(st,new Date().toISOString())}
+    else{data={name:'실험용',grade:'초-2',belt:'노랑띠(8급)',birth:(new Date().getFullYear()-8)+'-01-01',gender:'',records:[{date:TODAY,h:128,w:27,run:3.1,jump:120,situp:15,moa:35,alt:20}],updatedAt:new Date().toISOString(),comment:'테스트 데이터입니다.'}}
+    try{stories=(await F.getDocs(F.collection(db,'stories'))).docs.map(d=>({...d.data(),id:d.id}))}catch(e){console.warn(e)}
+    if(!masterAllowed()||S.user.uid!==ownerUid)return;
+    parentDemo={uid:ownerUid,sid:st?.id||'demo-only',realSid:st?.id||null,data,stories,invites:[],label:st?'실험용 원생':'실험용 샘플 (동일 이름 원생 미확인)'};
+    location.hash='#parent-preview';
+  }catch(e){console.error(e);toast('테스트 모드를 열지 못했어요'+why(e))}
+  finally{if(button)button.disabled=false}
+}
 async function openMasterReports(){
   if(!masterAllowed())return;
   const uid=S.user.uid;
@@ -1970,30 +2012,31 @@ $('#view').addEventListener('click',async e=>{
 // ---------- 사범님께 알리기: 학부모 → 도장 (결석·지각·일정 변동) ----------
 const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','기타'];
 function daysBetween(a,b){const out=[],d=new Date(a+'T00:00:00');while(ymd(d)<=b&&out.length<=14){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
-function noticeSheet(name,sid,asPage){
+function noticeSheet(name,sid,asPage,demo=null){
   const sheet=asPage?pageSheet:window.__sheet;
-  const key=sid?S.user.uid:S.user.email.split('@')[0];
+  const key=demo?'test:'+demo.uid:sid?S.user.uid:S.user.email.split('@')[0];
   const bg=sheet(`<h3>📩 ${name?esc(name)+' · ':''}사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
    <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
    <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" style="min-height:180px;font-size:1.05rem" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
    ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
+  if(demo){bg.querySelector('#ntSend').textContent='테스트 알림 보내기';bg.querySelector('#ntMemo').insertAdjacentHTML('afterend','<div class="note">[테스트] 표시와 함께 실제 관리자 알림함에 전달됩니다.</div>')}
   if(asPage)myNotices(key,bg.querySelector('#ntMine'));
   let type=NOTICE_TYPES[0];
   bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
   bg.querySelector('#ntDate').onchange=e=>{const end=bg.querySelector('#ntEnd');end.min=e.target.value;if(end.value<e.target.value)end.value=e.target.value};
   bg.querySelector('[data-x]').onclick=()=>bg.remove();
-  bg.querySelector('#ntSend').onclick=async e=>{const date=bg.querySelector('#ntDate').value;if(!date){toast('날짜를 골라 주세요');return}
+  bg.querySelector('#ntSend').onclick=async e=>{if(demo&&(!demoAllowed()||parentDemo!==demo))return;const date=bg.querySelector('#ntDate').value;if(!date){toast('날짜를 골라 주세요');return}
     const days=daysBetween(date,bg.querySelector('#ntEnd').value||date);
     if(!days.length||days.length>14){toast('날짜를 확인해 주세요 (최대 14일)');return}
     e.target.disabled=true;
     const md=d=>+d.slice(5,7)+'/'+ +d.slice(8,10),range=days.length>1?`[${md(days[0])}~${md(days[days.length-1])}] `:'';
-    const memo=(range+bg.querySelector('#ntMemo').value.trim()).slice(0,200),now=new Date().toISOString();
+    const memo=((demo?'[테스트] ':'')+range+bg.querySelector('#ntMemo').value.trim()).slice(0,200),now=new Date().toISOString();
     try{const batch=F.writeBatch(db);
-      days.forEach(d=>batch.set(F.doc(db,'notices',uid()),{key,...(sid?{sid}:{}),name:String(name||'').slice(0,20),type,date:d,memo,createdAt:now,checked:false}));
+      days.forEach(d=>batch.set(F.doc(db,'notices',uid()),{key,...(demo?(demo.realSid?{sid:demo.realSid}:{}):(sid?{sid}:{})),name:String(demo?'[테스트] '+name:name||'').slice(0,20),type,date:d,memo,createdAt:now,checked:false}));
       await limit(batch.commit(),15000);
-      bg.remove();toast('사범님께 보냈어요')}
+      bg.remove();toast(demo?'테스트 알림을 관리자에게 보냈어요':'사범님께 보냈어요')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
 // 학부모: 내가 보낸 알림과 확인한 지도진 (보안규칙에서 자기 key 알림 읽기 허용 필요)
 async function myNotices(key,box){
@@ -2143,7 +2186,7 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='reportCamera')return reportPhotoSheet(storyRecipients(),'전체 수업');
   if(t.dataset.photo)return reportPhotoSheet(t.dataset.photo);
   if(t.dataset.rgroup)return reportGroupSheet(t.dataset.rgroup);
-  if(t.id==='parentTest'){if(masterAllowed())location.assign(location.pathname+'?parent-test=1');return}
+  if(t.id==='parentTest')return startParentDemo();
   if(t.id==='masterReports')return openMasterReports();
   if(t.id==='pub')return publish();
   if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n유치부는 성장기록(키·몸무게)만 측정하며 체력 측정은 진행하지 않습니다.\n\n처음 오시면 "처음 왔어요"를 눌러 가입 신청을 해 주세요. 도장에서 확인한 뒤 열립니다.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
