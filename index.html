@@ -2070,25 +2070,54 @@ function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
     if(!first&&S.notices.length>before)toast('📩 새 알림이 왔어요');first=false;
     if(!isAdminPage())return;if(S.tab==='notices'&&!document.querySelector('.sheet-bg'))renderAdmin();else noticeBadge()},e=>console.error(e))}
 // 확인은 사람마다 따로: 내가 누르기 전까지 내 화면에는 '새 알림'으로 남음
-const myId=()=>S.user.uid||'me';
+const myId=()=>S.user?.uid||'me';
 const seenNotice=n=>!!(n.checkedBy||{})[myId()];
-const unseenCount=()=>(S.notices||[]).filter(n=>n.date===ymd(new Date())&&!seenNotice(n)).length; // 빨간 숫자 = 오늘 것 중 안 본 것
+const isOwnerNotice=n=>typeof n.key==='string'&&n.key.startsWith('owner:')&&n.name==='원장님'&&n.type==='기타';
+const ownerNoticeUnread=n=>isOwnerNotice(n)&&n.key!=='owner:'+myId()&&!seenNotice(n);
+const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):n.date===ymd(new Date())&&!seenNotice(n)).length; // 원장님 전달사항은 날짜와 관계없이 미확인 표시
+function ownerNoticeSheet(){
+  if(!masterAllowed())return;
+  const uid=S.user.uid;
+  const bg=sheet(`<h3>📌 원장님 전달사항 작성</h3><div class="note">지도진 전용 알림입니다. 학부모에게는 발송하지 않으며 지도진마다 확인 여부가 기록돼요.</div><label>전달할 내용 (200자 이내)</label><textarea id="ownerMemo" maxlength="200" placeholder="예) 오늘 수업 전 차량 명단을 확인해 주세요." style="min-height:150px"></textarea><div class="meta" id="ownerMemoCount">0 / 200</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>취소</button><button type="button" class="btn grow" data-owner-send>알림 올리기</button></div><div class="note" id="ownerStatus" role="status"></div>`);
+  const memo=bg.querySelector('#ownerMemo'),send=bg.querySelector('[data-owner-send]'),cancel=bg.querySelector('[data-owner-cancel]'),status=bg.querySelector('#ownerStatus');
+  memo.oninput=()=>bg.querySelector('#ownerMemoCount').textContent=memo.value.length+' / 200';
+  cancel.onclick=()=>bg.remove();
+  send.onclick=async()=>{if(!masterAllowed()||S.user.uid!==uid)return;const message=memo.value.trim();if(!message){status.textContent='전달할 내용을 입력해 주세요.';return}
+    send.disabled=cancel.disabled=true;status.textContent='올리는 중…';
+    try{await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));if(!masterAllowed()||S.user.uid!==uid||!bg.isConnected)return;
+      const ref=F.doc(F.collection(db,'notices')),now=new Date().toISOString(),post={key:'owner:'+uid,name:'원장님',type:'기타',date:ymd(new Date()),memo:message.slice(0,200),createdAt:now,checked:false};
+      await F.setDoc(ref,post);if(!(S.notices||[]).some(n=>n.id===ref.id))S.notices=[...(S.notices||[]),{id:ref.id,...post}];
+      bg.remove();if(isAdminPage()&&S.tab==='notices'&&loaded)renderAdmin();toast('원장님 전달사항을 올렸어요');
+    }catch(e){console.error(e);status.textContent='올리지 못했어요'+why(e)}
+    finally{send.disabled=cancel.disabled=false}
+  };
+}
+function ownerNoticesHtml(){
+  const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>Number(ownerNoticeUnread(b))-Number(ownerNoticeUnread(a))||String(b.createdAt).localeCompare(String(a.createdAt)));
+  const row=x=>{const approved=(S.staff||[]).filter(s=>s.approved&&s.id!==myId()),checks=x.checkedBy||{},who=Object.entries(checks).filter(([id])=>id!==x.key.slice(6)).map(([,name])=>name);
+    const yes=approved.filter(s=>!!checks[s.id]),no=approved.filter(s=>!checks[s.id]),mine=seenNotice(x);
+    return `<div class="item" style="display:block"><div class="row"><b class="grow">📌 원장님 전달사항</b><span class="tag ${mine||S.owner?'A':'B'}">${S.owner?'지도진 '+yes.length+'/'+approved.length+'명 확인':mine?'확인 완료':'미확인'}</span></div><div class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px">${esc(x.memo)}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 확인한 지도진이 없어요.'}</div>${S.owner?`<div class="meta" style="color:var(--bad)">${no.length?'미확인: '+no.map(s=>esc(s.name)).join(', '):'모든 승인 지도진 확인 완료'}</div>`:''}<div class="row" style="margin-top:8px">${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:mine?'<span class="meta">✓ 확인했습니다</span>':`<button class="btn full" data-nok="${esc(x.id)}">✓ 확인했습니다</button>`}</div></div>`};
+  return `<div class="card"><h2>📌 원장님 전달사항 <span class="meta">${posts.length}건</span></h2>${S.owner?'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원장님 전용 · 전달사항 작성</button>':''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">원장님이 삭제하기 전까지 보이며 확인은 지도진별로 기록됩니다.</div></div>`;
+}
 function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
 const dayLabel=d=>`${+d.slice(5,7)}월 ${+d.slice(8,10)}일 (${'일월화수목금토'[new Date(d+'T00:00:00').getDay()]})`;
 function vNotices(){ // 그날의 일정: 오늘 / 내일 이후. 지난 날은 화면에서 사라짐
-  const today=ymd(new Date()),all=(S.notices||[]).filter(n=>n.date>=today);
+  const today=ymd(new Date()),all=(S.notices||[]).filter(n=>!isOwnerNotice(n)&&n.date>=today);
   const sort=(a,b)=>String(a.date).localeCompare(b.date)||(seenNotice(a)?1:0)-(seenNotice(b)?1:0)||String(a.createdAt).localeCompare(b.createdAt);
   const now=all.filter(n=>n.date===today).sort(sort),later=all.filter(n=>n.date>today).sort(sort);
   const row=(x,showDate)=>{const who=Object.values(x.checkedBy||{}).map(n=>n==='관장님'?'큰사범님':n);
     // 지도진 목록은 큰사범님 계정만 읽을 수 있어 미확인도 그 화면에만
     const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${[showDate?dayLabel(x.date):'',esc(x.memo||'')].filter(Boolean).join(' · ')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`};
   const sum=NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]).filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
-  return`<div class="card" ${unseenCount()?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
+  return`${ownerNoticesHtml()}<div class="card" ${now.some(n=>!seenNotice(n))?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
-   <div class="note">날짜가 지난 알림은 자동으로 사라져요. 휴대폰 알림은 울리지 않으니 수업 전에 한 번 확인해 주세요.</div>`}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
-  const id=b.dataset.nok||b.dataset.ndel,ref=F.doc(db,'notices',id);
+   <div class="note">날짜가 지난 학부모 알림은 화면에서 사라져요. 원장님 전달사항은 삭제할 때까지 유지돼요. 휴대폰 알림은 울리지 않으니 수업 전에 확인해 주세요.</div>`}
+document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  if(e.target.closest('#ownerNoticeWrite')){if(masterAllowed())ownerNoticeSheet();return}
+  const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
+  const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&isOwnerNotice(n)&&S.owner)return;
+  const ref=F.doc(db,'notices',id);
   if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
   b.disabled=true;
   try{if(b.dataset.nok){const name=S.myName||'지도진';await F.updateDoc(ref,{['checkedBy.'+myId()]:name});
