@@ -93,7 +93,7 @@ label{display:block;font-size:.8rem;color:var(--muted);margin:10px 0 4px}
 .empty{text-align:center;color:var(--muted);padding:24px 10px;font-size:.9rem}
 .sheet-bg{position:fixed;inset:0;background:#0006;z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
-.sheet h3{margin:0 0 6px}
+.sheet h3,.sheet-page h3{margin:0 0 6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .note{font-size:.78rem;color:var(--muted);margin-top:8px;line-height:1.5}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:10px;font-size:.85rem;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
@@ -724,7 +724,7 @@ function parentReport(){
   installPromo();
   const nav=$('#nav');
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-family><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-notice><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0;
   const stopSubs=()=>{subs.forEach(f=>f());subs=[]};
@@ -739,6 +739,14 @@ function parentReport(){
       button.setAttribute('aria-pressed',String(selected));
     });
     const view=$('#view');
+    if(active==='family'||active==='notice'){ // 가족 관리·알리기는 아래 창이 아니라 화면 전체로
+      if(view.dataset.p===active)return; // 입력 중에 다시 그리지 않음
+      view.dataset.p=active;
+      if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true);return}
+      const k=pages()[page]||pages()[0];
+      if(!k){view.innerHTML='<div class="card empty">도장 승인 뒤에 보낼 수 있어요.</div>';return}
+      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true);return}
+    view.dataset.p='';
     if(state==='error'){view.innerHTML='<div class="card empty">불러오지 못했어요. 새로고침해 주세요.</div>';return}
     if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`;return}
     if(state==='blocked'){view.innerHTML=`<div class="card"><h2>지금은 볼 수 없어요</h2><div class="fb">도장에 문의해 주세요. ${esc(DOJO.tel)}</div></div>`;return}
@@ -765,10 +773,7 @@ function parentReport(){
   }
   nav.querySelectorAll('[data-parent-tab]').forEach(button=>button.onclick=()=>{active=button.dataset.parentTab;window.scrollTo(0,0);render()});
   nav.querySelector('[data-intro]').onclick=()=>{entered=false;route()};
-  nav.querySelector('[data-notice]').onclick=()=>{const k=pages()[page]||pages()[0];
-    if(!k){toast('도장 승인 뒤에 보낼 수 있어요');return}
-    noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined)};
-  nav.querySelector('[data-family]').onclick=()=>familySheet(me,(kids||[]).filter(k=>!k.denied));
+  parentBack=()=>{active='report';window.scrollTo(0,0);render()};
   function watchStories(){subs.push(F.onSnapshot(F.collection(db,'stories'),snap=>{shared=snap.docs.map(d=>({...d.data(),id:d.id}));if(active==='stories')render()},e=>console.error(e)))}
   function startLegacy(){
     kids=null;state='loading';watchStories();
@@ -825,7 +830,8 @@ function shareInvite(token){
   const copy=()=>navigator.clipboard.writeText(url).then(()=>toast('초대 링크를 복사했어요')).catch(()=>prompt('이 링크를 복사해 보내 주세요',url));
   navigator.share?navigator.share({title:'이루다 태권도 가족 초대',text,url}).catch(e=>{if(e?.name!=='AbortError')copy()}):copy();
 }
-async function familySheet(me,kids){
+async function familySheet(me,kids,asPage){
+  const sheet=asPage?pageSheet:window.__sheet;
   const own=kids.filter(k=>k.from==='');
   if(!(me?.status==='approved'&&!me.sponsor&&own.length)){
     const bg=sheet(`<h3>👨‍👩‍👧 가족 관리</h3><div class="fb">${me?.status==='approved'?'가족 초대는 도장에서 직접 승인받은 보호자만 할 수 있어요.':'도장 승인을 받은 뒤에 가족을 초대할 수 있어요.'}</div><button class="btn ghost full" style="margin-top:12px" data-x>닫기</button>`);
@@ -1517,6 +1523,8 @@ async function saveReportStory(student,story,group){
   if(!group)student.publishedAt=student.publishedAt||story.createdAt;
 }
 // ----- admin actions -----
+let parentBack=()=>{};window.__sheet=(h)=>sheet(h);
+function pageSheet(html){const v=$('#view');v.innerHTML=`<div class="card sheet-page">${html}</div>`;const bg=v.firstElementChild;bg.remove=()=>parentBack();return bg}
 function sheet(html){const bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML=`<div class="sheet">${html}</div>`;bg.addEventListener('click',e=>{if(e.target===bg)bg.remove()});document.body.appendChild(bg);return bg}
 function studentSheet(id){
   const s=S.students.find(x=>x.id===id)||{id:uid(),cls:S.cls!=='전체'?S.cls:'',belt:''};const isNew=!S.students.some(x=>x.id===id);
@@ -1910,7 +1918,8 @@ $('#view').addEventListener('click',async e=>{
 // ---------- 사범님께 알리기: 학부모 → 도장 (결석·지각·일정 변동) ----------
 const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','기타'];
 function daysBetween(a,b){const out=[],d=new Date(a+'T00:00:00');while(ymd(d)<=b&&out.length<=14){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
-function noticeSheet(name,sid){
+function noticeSheet(name,sid,asPage){
+  const sheet=asPage?pageSheet:window.__sheet;
   const key=sid?S.user.uid:S.user.email.split('@')[0];
   const bg=sheet(`<h3>📩 ${name?esc(name)+' · ':''}사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
    <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
