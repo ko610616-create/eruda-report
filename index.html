@@ -624,17 +624,18 @@ function feedback(st,recs){
 // ---------- state ----------
 const S={mode:null,user:null,students:[],records:[],tab:'students',cls:'전체',qdate:TODAY,qfit:true,search:''};
 let busy=false;
-function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!isAdminPage());$('#bell').classList.add('hide')}
+let showAdminIntro=false; // Preserve explicit, permitted home navigation.
+function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!(isAdminPage()&&loaded&&(S.owner||S.canHome)));$('#bell').classList.add('hide')}
 $('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';window.scrollTo(0,0);renderAdmin()};
 // 사용법(숨김): 사범님 화면에서 제목을 3초 안에 5번 누르기
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
-$('#home').onclick=()=>{entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
-$('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;loaded=false;S.owner=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
+$('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>location.hash.startsWith('#admin');
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -644,7 +645,13 @@ async function route(){
   const u=S.user;
   const invite=location.hash.match(/^#invite=([0-9a-f]{64})$/);
   if(invite)return inviteScreen(invite[1]);
+  if(u&&!isParentEmail(u.email)&&!isAdminPage()&&!showAdminIntro){
+    history.replaceState(null,'',location.pathname+location.search+'#admin');
+  }
   if(isAdminPage()){
+    showAdminIntro=false;
+    document.body.classList.remove('at-door');
+    $('#view').ontouchstart=null;$('#view').ontouchend=null;
     if(!u||isParentEmail(u.email))return adminLogin();
     return adminStart();
   }
