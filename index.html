@@ -544,6 +544,19 @@ const db=F.getFirestore(app);
 const PUSH_ENABLED=false;
 const PUSH_VAPID_KEY='';
 let messagingSdk,activePushOwner=null;
+const pushReadsDone=new Set(),pushReadsPending=new Set();
+function reportPushMonth(r){
+  const months=(r.records||[]).map(x=>String(x.date||'').slice(0,7)).filter(x=>/^\d{4}-(0[1-9]|1[0-2])$/.test(x)).sort();
+  return months.at(-1)||String(r.updatedAt||'').slice(0,7);
+}
+function markReportPushRead(r){
+  if(!PUSH_ENABLED||!pushEligible()||!isParent()||document.hidden||!r?.updatedAt)return;
+  const uid=S.user.uid,month=reportPushMonth(r);
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
+  const key=uid+'|'+month;if(pushReadsDone.has(key)||pushReadsPending.has(key))return;
+  pushReadsPending.add(key);
+  F.setDoc(F.doc(db,'pushReads',uid,'months',month),{readAt:F.serverTimestamp()}).then(()=>pushReadsDone.add(key)).catch(e=>console.warn('report read marker failed',e)).finally(()=>pushReadsPending.delete(key));
+}
 const pushIdKey='eruda-push-device-v1';
 const pushDeviceId=()=>{let id=localStorage.getItem(pushIdKey);if(!id){id=crypto.randomUUID();localStorage.setItem(pushIdKey,id)}return id};
 async function pushSdk(){const M=await (messagingSdk||=import(`https://www.gstatic.com/firebasejs/${V}/firebase-messaging.js`));if(!await M.isSupported())throw new Error('이 브라우저는 푸시를 지원하지 않아요.');return {M,m:M.getMessaging(app)}}
@@ -551,9 +564,9 @@ function pushEligible(){return PUSH_ENABLED&&!PARENT_TEST&&!!S.user&&auth.curren
 function pushDoc(uid){return F.doc(db,'pushDevices',uid,'devices',pushDeviceId())}
 async function disablePush(uid){
   if(!PUSH_ENABLED||!uid)return;
-  try{await F.deleteDoc(pushDoc(uid))}catch(e){console.warn('push deregistration',e)}
-  try{const {M,m}=await pushSdk();await M.deleteToken(m)}catch(e){console.warn('token removal',e)}
-  activePushOwner=null;
+  let ok=false;try{await F.deleteDoc(pushDoc(uid));ok=true}catch(e){console.warn('push deregistration',e)}
+  try{const {M,m}=await pushSdk();await M.deleteToken(m);ok=true}catch(e){console.warn('token removal',e)}
+  activePushOwner=null;return ok;
 }
 async function registerPush(){
   if(!pushEligible()||!PUSH_VAPID_KEY||Notification.permission!=='granted')return false;
@@ -574,7 +587,7 @@ async function pushSettings(){
   const status=bg.querySelector('[data-status]'),enable=bg.querySelector('[data-enable]'),disable=bg.querySelector('[data-disable]');
   bg.querySelector('[data-close]').onclick=()=>bg.remove();
   enable.onclick=async()=>{enable.disabled=disable.disabled=true;try{const permission=await Notification.requestPermission();if(permission!=='granted'){status.textContent='브라우저 설정에서 알림 권한을 허용해 주세요.';return}status.textContent=await registerPush()?'이 기기 알림 등록 완료':'등록하지 못했어요. 설정을 확인해 주세요.'}catch(e){status.textContent='알림 등록 실패: '+(e.message||e.code||'오류')}finally{enable.disabled=disable.disabled=false}};
-  disable.onclick=async()=>{disable.disabled=enable.disabled=true;try{await disablePush(S.user?.uid);status.textContent='이 기기 알림 등록을 해제했어요.'}finally{disable.disabled=enable.disabled=false}};
+  disable.onclick=async()=>{disable.disabled=enable.disabled=true;try{status.textContent=await disablePush(S.user?.uid)?'이 기기 알림 등록을 해제했어요.':'해제하지 못했어요. 다시 시도해 주세요.'}finally{disable.disabled=enable.disabled=false}};
 }
 
 const parentIdStorage=PARENT_TEST?sessionStorage:localStorage;
@@ -848,6 +861,7 @@ function parentReport(demo=null){
     view.innerHTML=tabs+(kid.updatedAt?reportHtml(kid,mine):'<div class="card empty">아직 올라온 성장 리포트가 없어요.</div>');
     view.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{page=+b.dataset.kid;window.scrollTo(0,0);render()});
     bindReportStories(mine);
+    if(!demo&&active==='report')markReportPushRead(kid);
   }
   nav.querySelectorAll('[data-parent-tab]').forEach(button=>button.onclick=()=>{active=button.dataset.parentTab;window.scrollTo(0,0);render()});
   nav.querySelector('[data-intro]').onclick=()=>{if(demo){location.hash='#parent-preview-intro';return}entered=false;route()};
@@ -898,7 +912,7 @@ function parentReport(demo=null){
   const unsubMe=F.onSnapshot(F.doc(db,'guardians',uid),snap=>onMe(snap.exists()?snap.data():null),
     e=>{console.error(e);me=null;sig='error';apply()}); // 새 보안규칙 게시 전에는 예전 방식으로
   render();
-  const recheck=()=>{if(!document.hidden&&kids)apply()}; // 초대한 분의 승인 취소는 내 문서가 안 바뀌므로 돌아올 때 확인
+  const recheck=()=>{if(!document.hidden){if(kids)apply();else if(active==='report')render()}}; // 초대한 분의 승인 취소는 내 문서가 안 바뀌므로 돌아올 때 확인
   document.addEventListener('visibilitychange',recheck);
   stopParentReport=()=>{
     run++;unsubMe();stopSubs();document.removeEventListener('visibilitychange',recheck);
