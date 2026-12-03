@@ -16,6 +16,8 @@ export function recipients(events,guardians,grants,staff,owner){
      for(const uid of new Set(grants.filter(g=>g.sid===e.id).map(g=>g.uid)))if(approved(uid,e.id))add(uid,'parent',reportMonth(e.data));
    }else if(e.kind==='reports'){
      for(const [uid,g] of guardians)if(g.status==='approved'&&!g.sponsor&&g.email===e.id+'@parent.example.com'&&!grants.some(x=>x.uid===uid))add(uid,'parent',reportMonth(e.data));
+   }else if(e.kind==='guardians'){
+     const g=guardians.get(e.id);if(g?.status==='pending'&&g.via==='signup')add(owner,'signup',e.id);
    }else if(e.kind==='notices'){
      const key=String(e.data.key||''),author=key.startsWith('owner:')||key.startsWith('staff-note:')?key.split(':')[1]:null;
      if(key.startsWith('test:')||String(e.data.name||'').startsWith('[테스트]')){add(owner,'staff',e.id);continue}
