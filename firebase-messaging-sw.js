@@ -1,4 +1,4 @@
-// No personal information is included in the notification payload.
+importScripts('./push-worker/notification.js');
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
   const target=new URL(['staff','signup'].includes(event.notification.data?.kind)?'./#admin':'./',self.registration.scope);
@@ -14,8 +14,11 @@ firebase.initializeApp({
   appId: "1:54830261108:web:c37512030fe589bbef8221"
 });
 firebase.messaging().onBackgroundMessage(payload=>{
-  const kind=['staff','signup','broadcast'].includes(payload.data?.kind)?payload.data.kind:'parent';
-  const messages={"band":"밴드 공지사항을 확인해 주세요.","schedule":"도장 일정 안내를 확인해 주세요.","event":"행사 및 특강 안내를 확인해 주세요.","general":"도장 공지사항을 확인해 주세요."};
-  if(kind==='broadcast'&&!Object.hasOwn(messages,payload.data?.preset))return;
-  return self.registration.showNotification('경희대 이루다 태권도',{body:kind==='broadcast'?messages[payload.data.preset]:kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.',icon:'./icon-192.png',tag:kind==='broadcast'?'eruda-broadcast-'+String(payload.data.eventId||''): 'eruda-'+kind,data:{kind}});
+  const data=payload.data||{}, notice=ErudaPush.notification(data);
+  if(!notice)return;
+  const kind=data.kind||'parent';
+  return self.registration.showNotification(notice.title,{
+    body:notice.body,icon:'./icon-192.png',
+    tag:kind==='broadcast'?'eruda-broadcast-'+data.eventId:'eruda-'+kind,data:{kind}
+  });
 });

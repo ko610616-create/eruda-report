@@ -355,6 +355,7 @@ header h1{white-space:nowrap;overflow:hidden;font-size:.95rem;gap:7px;user-selec
 header{gap:6px;padding-left:12px;padding-right:12px}
 #bell{position:relative}#bell.on{background:#f6d98a;color:#2a1a04}
 #bell .badge{top:-7px;left:auto;right:-5px}
+.push-body,.toast{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -385,6 +386,7 @@ const firebaseConfig = {
 const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 // =====================================================================
 
+import {broadcastUI} from './broadcast-ui.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -540,11 +542,13 @@ const PARENT_TEST=new URLSearchParams(location.search).get('parent-test')==='1';
 const app=PARENT_TEST?initializeApp(firebaseConfig,'eruda-parent-test'):initializeApp(firebaseConfig);
 const auth=PARENT_TEST?A.initializeAuth(app,{persistence:A.browserSessionPersistence}):A.getAuth(app);
 const db=F.getFirestore(app);
-// Deployment gate: enable only after the private pushDevices rules and trusted dispatcher are configured.
-const PUSH_ENABLED=false;
-const BROADCAST_MESSAGES=Object.freeze({"band":"밴드 공지사항을 확인해 주세요.","schedule":"도장 일정 안내를 확인해 주세요.","event":"행사 및 특강 안내를 확인해 주세요.","general":"도장 공지사항을 확인해 주세요."});
-function broadcastBody(data){const msg=typeof data?.message==='string'?data.message.trim():'';return msg&&msg.length<=150?msg:(Object.hasOwn(BROADCAST_MESSAGES,data?.preset)?BROADCAST_MESSAGES[data.preset]:'새 도장 공지사항이 있어요.')}
-const PUSH_VAPID_KEY='';
+// pushConfig/web is provisioned by the PC administrator and read-only on the web.
+let webPushConfig=null, PUSH_ENABLED=false;
+const testBroadcast=new URLSearchParams(location.search).get('broadcast-test')==='1';
+function broadcastOwner(){
+  return PUSH_ENABLED&&masterAllowed()&&S.user.uid===webPushConfig.ownerUid?S.user.uid:null;
+}
+const broadcasts=broadcastUI({F,db,sheet,esc,toast,owner:broadcastOwner,config:()=>webPushConfig,test:testBroadcast});
 let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false;
 const pushOptKey='eruda-push-opt-in-v1';
 const pushIos=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -560,8 +564,8 @@ function requestPushPermission(){
   return Notification.permission==='granted'?Promise.resolve('granted'):Notification.requestPermission();
 }
 function signupPushHtml(){
-  if(!PUSH_ENABLED||PARENT_TEST||demoHash())return '';
-  return '<div class="note" style="margin-top:14px"><b>🔔 도장 알림 받기 (선택)</b><div>새 성장 리포트와 도장 공지사항을 휴대폰으로 받을 수 있어요.</div><button type="button" class="btn ghost full" id="joinPush" style="margin-top:8px">알림 받기</button><div id="joinPushStatus" class="meta" role="status" style="margin-top:6px"></div></div>';
+  if(PARENT_TEST||demoHash())return '';
+  return '<div id="signupOptIn" '+(PUSH_ENABLED?'':'hidden')+' class="note" style="margin-top:14px"><b>🔔 도장 알림 받기 (선택)</b><div>새 성장 리포트와 도장 공지사항을 휴대폰으로 받을 수 있어요.</div><button type="button" class="btn ghost full" id="joinPush" style="margin-top:8px">알림 받기</button><div id="joinPushStatus" class="meta" role="status" style="margin-top:6px"></div></div>';
 }
 function parentPushHtml(){
   if(!pushEligible())return '';
@@ -612,17 +616,22 @@ async function disablePush(uid){
   return ok;
 }
 async function registerPush(){
-  if(!pushEligible()||!PUSH_VAPID_KEY||Notification.permission!=='granted')return false;
+  if(!pushEligible()||!webPushConfig?.vapidKey||Notification.permission!=='granted')return false;
   const uid=S.user.uid,{M,m}=await pushSdk();
   const reg=await navigator.serviceWorker.register('./firebase-messaging-sw.js',{scope:'./'});
   const ready=await navigator.serviceWorker.ready;
   if(ready.scope!==reg.scope)throw new Error('서비스 워커 범위가 일치하지 않아요.');
-  const token=await M.getToken(m,{vapidKey:PUSH_VAPID_KEY,serviceWorkerRegistration:ready});
+  const token=await M.getToken(m,{vapidKey:webPushConfig.vapidKey,serviceWorkerRegistration:ready});
   if(!token||!pushEligible()||uid!==S.user.uid)return false;
   await F.setDoc(pushDoc(uid),{token,updatedAt:F.serverTimestamp()});
   activePushOwner=uid;
   try{localStorage.setItem(pushOptKey,uid)}catch(e){}
-  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='broadcast'?broadcastBody(payload.data):payload.data?.kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
+  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{
+    const data=payload.data;
+    if(!pushEligible()||S.user.uid!==activePushOwner||(data?.recipientUid&&data.recipientUid!==S.user.uid))return;
+    const notice=ErudaPush.notification(data);
+    if(notice)toast(data?.kind==='broadcast'?notice.title+'\n'+notice.body:notice.body);
+  });
   return true;
 }
 function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent=activePushOwner===S.user.uid&&window.Notification?.permission==='granted'?'🔔 알림 설정':'🔔 알림 받기';
@@ -631,7 +640,7 @@ function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle(
 async function pushSettings(){
   if(!pushEligible())return;
   if(!('Notification' in window)||!('serviceWorker' in navigator)){toast('지원되는 브라우저 또는 홈 화면 앱으로 열어 주세요.');return}
-  const bg=sheet('<h3>🔔 휴대폰 알림</h3><div class="note">새 리포트 또는 지도진 알림을 받을 수 있어요. 잠금 화면에는 원생 이름과 상세 내용이 표시되지 않아요.</div><button class="btn full" data-enable style="margin-top:12px">알림 받기</button><button class="btn ghost full" data-disable style="margin-top:8px">알림 끄기</button><div class="note" data-status role="status"></div><button class="btn ghost full" data-close style="margin-top:8px">닫기</button>');
+  const bg=sheet('<h3>🔔 휴대폰 알림</h3><div class="note">새 리포트 또는 지도진 알림을 받을 수 있어요. 전체 학부모 공지는 작성한 본문이 잠금 화면에도 표시돼요.</div><button class="btn full" data-enable style="margin-top:12px">알림 받기</button><button class="btn ghost full" data-disable style="margin-top:8px">알림 끄기</button><div class="note" data-status role="status"></div><button class="btn ghost full" data-close style="margin-top:8px">닫기</button>');
   const status=bg.querySelector('[data-status]'),enable=bg.querySelector('[data-enable]'),disable=bg.querySelector('[data-disable]');
   bg.querySelector('[data-close]').onclick=()=>bg.remove();
   enable.onclick=async()=>{enable.disabled=disable.disabled=true;try{await enablePushNow(status)}finally{enable.disabled=disable.disabled=false}};
@@ -748,7 +757,7 @@ if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.a
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -1415,24 +1424,6 @@ function reportGroups(l){const hasRecord=s=>recsOf(s.id).some(r=>hv(r,'h')||hv(r
 const REPORT_GROUP_LABEL={uploaded:'올린 원생',missing:'측정 기록 없음',phone:'번호 없음',unpublished:'미게시 원생'};
 const reportMatch=(s,q)=>{const n=normName(q||'');return !n||normName(s.name).includes(n)||(/^\d+$/.test(n)&&phonesOf(s).some(p=>digits(p).includes(n)))};
 function reportGroupSheet(key){const list=reportGroups(byCls(sorted()))[key];if(!list)return;const bg=sheet(`<h3>${REPORT_GROUP_LABEL[key]} ${list.length}명</h3><div class="note">${esc(S.cls)} 기준 · 이름을 누르면 원생 정보를 확인할 수 있어요.</div><div style="max-height:58vh;overflow:auto">${list.map(s=>`<button type="button" class="btn ghost full" data-rstudent="${esc(s.id)}" style="text-align:left;margin-top:6px"><b>${esc(s.name)}</b> <span class="meta">${[s.cls,s.grade,isPreschool(s)?'성장기록만':''].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')||'<div class="empty">해당 원생이 없어요.</div>'}</div><button class="btn full" data-rclose style="margin-top:12px">닫기</button>`);bg.querySelector('[data-rclose]').onclick=()=>bg.remove();bg.querySelectorAll('[data-rstudent]').forEach(b=>b.onclick=()=>{bg.remove();studentSheet(b.dataset.rstudent)})}
-function openParentBroadcast(){
-  if(!PUSH_ENABLED||!masterAllowed())return;
-  const uid=S.user.uid;
-  const bg=sheet(`<h3>📢 전체 학부모 푸시</h3><div class="note">알림을 허용한 승인 학부모에게 발송해요. 공지 내용은 휴대폰 잠금 화면에도 표시될 수 있으니 원생 이름·연락처·개인 사정은 넣지 마세요.</div><label>기본 문구 선택</label><select id="broadcastPreset">${Object.entries(BROADCAST_MESSAGES).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('')}<option value="custom">직접 작성</option></select><label>공지 내용 (수정 가능)</label><textarea id="broadcastMessage" maxlength="150" rows="4" style="min-height:100px"></textarea><div id="broadcastCount" class="meta"></div><div class="card" style="margin-top:12px"><div class="meta">휴대폰 알림 미리보기</div><b>경희대 이루다 태권도</b><div id="broadcastPreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></div><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="broadcastSend">전체 발송 요청</button></div><div class="note" role="status" id="broadcastStatus"></div>`);
-  const send=bg.querySelector('#broadcastSend'),status=bg.querySelector('#broadcastStatus'),presetEl=bg.querySelector('#broadcastPreset'),msgEl=bg.querySelector('#broadcastMessage');let pending=false;
-  const update=()=>{const msg=msgEl.value.trim();bg.querySelector('#broadcastCount').textContent=msgEl.value.length+' / 150자';bg.querySelector('#broadcastPreview').textContent=msg||'공지 내용을 입력해 주세요.';send.disabled=pending||!msg||msg.length>150};
-  presetEl.onchange=()=>{if(msgEl.value.trim()&&msgEl.value!==BROADCAST_MESSAGES[presetEl.dataset.previous]&&!confirm('작성한 내용을 새 기본 문구로 바꿀까요?')){presetEl.value=presetEl.dataset.previous;return}msgEl.value=BROADCAST_MESSAGES[presetEl.value]||'';presetEl.dataset.previous=presetEl.value;update()};
-  presetEl.dataset.previous=presetEl.value;msgEl.value=BROADCAST_MESSAGES[presetEl.value]||'';msgEl.oninput=update;update();
-  bg.querySelector('[data-x]').onclick=()=>{if(!pending)bg.remove()};
-  bg.addEventListener('click',e=>{if(pending&&e.target===bg)e.stopImmediatePropagation()},true);
-  send.onclick=async()=>{if(pending||!masterAllowed()||S.user.uid!==uid)return;const preset=presetEl.value,message=msgEl.value.trim();if(!message||message.length>150||!(preset==='custom'||Object.hasOwn(BROADCAST_MESSAGES,preset)))return;
-    if(!confirm('전체 승인 학부모에게 다음 공지를 발송 요청할까요?\n\n'+message+'\n\n원생 개인정보가 없는지 확인해 주세요.'))return;
-    pending=true;send.disabled=msgEl.disabled=presetEl.disabled=true;status.textContent='발송 요청 중…';
-    try{await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));if(!masterAllowed()||S.user.uid!==uid||!bg.isConnected)return;
-      await F.setDoc(F.doc(F.collection(db,'pushBroadcasts')),{ownerUid:uid,preset,message,createdAt:F.serverTimestamp()});bg.remove();toast('전체 학부모 푸시 발송 요청을 등록했어요. 실제 수신은 발송기와 알림 허용 상태에 따라 달라요.')}
-    catch(e){status.textContent='발송 요청 실패: '+why(e)}finally{pending=false;msgEl.disabled=presetEl.disabled=false;update()}
-  };
-}
 function vReport(){
   const l=byCls(sorted()),groups=reportGroups(l),pending=groups.pending;
   const q=S.reportSearch||'';
@@ -2429,7 +2420,7 @@ function ownerNoticesHtml(){
   const row=x=>{const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),count=who.length,check=own||mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
     return `<article class="item" style="display:block;padding:12px 0"><div class="row"><b class="grow">${esc(x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name))}</b><span class="meta">${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</span></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(staffDisplay(s.name))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
-  return `${PUSH_ENABLED&&masterAllowed()?'<div class="card"><h2>📢 전체 학부모 공지</h2><button class="btn full" type="button" id="parentBroadcast">전체 학부모 푸시 보내기</button></div>':''}<div class="card"><h2>💬 지도진 공지·전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?(S.owner?'<button type="button" class="btn full" id="ownerGeneralNotice" style="margin-bottom:8px">📢 큰사범님 공지 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>':'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 상담실장님 전달사항 작성</button>'):''}${posts.map(row).join('')||'<div class="empty">등록된 지도진 전달사항이 없어요. 새로 작성한 공지는 여기에 표시됩니다.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
+  return `${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card"><h2>💬 지도진 공지·전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?(S.owner?'<button type="button" class="btn full" id="ownerGeneralNotice" style="margin-bottom:8px">📢 큰사범님 공지 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>':'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 상담실장님 전달사항 작성</button>'):''}${posts.map(row).join('')||'<div class="empty">등록된 지도진 전달사항이 없어요. 새로 작성한 공지는 여기에 표시됩니다.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
 }
 function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
@@ -2449,7 +2440,8 @@ function vNotices(){ // 새로 접수된 알림은 일정 날짜와 관계없이
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
    ${history.length?`<details class="card"><summary>지난 확인 알림 (${history.length}건)</summary>${history.map(x=>row(x,true)).join('')}</details>`:''}<div class="note">미확인 학부모 알림은 날짜가 지나도 남아요. 확인한 지난 알림은 최근 30건을 표시합니다. 상담실장님 전달사항은 삭제할 때까지 유지돼요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
-  if(e.target.closest('#parentBroadcast')){if(masterAllowed())openParentBroadcast();return}
+  if(e.target.closest('#parentBroadcast')){broadcasts.compose();return}
+  if(e.target.closest('#broadcastHistory')){broadcasts.history();return}
   if(e.target.closest('#reloadNotices')){reloadNotices();return}
   if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
@@ -2590,6 +2582,15 @@ $('#view').addEventListener('change',e=>{
   if(e.target.id==='bMonth'){S.bm=e.target.value||ym(new Date());S.bsel=new Set();return renderAdmin()}
   if(e.target.id==='qDate'){qDraft();S.qd={};S.qdate=e.target.value||TODAY;renderAdmin()}
 });
+F.getDocFromServer(F.doc(db,'pushConfig','web')).then(snap=>{
+  const c=snap.data();
+  if(c?.enabled!==true||typeof c.ownerUid!=='string'||!c.ownerUid||!c.legacyBefore?.toMillis||
+      !/^[A-Za-z0-9_-]{87}$/.test(c.vapidKey))return;
+  webPushConfig=c;PUSH_ENABLED=true;
+  showPushButton();
+  if(isAdminPage()&&loaded)renderAdmin();
+  const signupOptIn=$('#signupOptIn');if(signupOptIn)signupOptIn.hidden=false;
+}).catch(()=>{}); // Sites without configured push keep their existing login and report flow.
 </script>
 </body>
 </html>

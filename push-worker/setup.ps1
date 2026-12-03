@@ -14,7 +14,7 @@ $env:GOOGLE_APPLICATION_CREDENTIALS = $cred
 $env:ERUDA_OWNER_UID = $OwnerUid
 $env:ERUDA_PUSH_STATE_DIR = Join-Path $env:LOCALAPPDATA 'ErudaPush'
 if (-not (Test-Path (Join-Path $PSScriptRoot 'node_modules/firebase-admin'))) {
- & npm.cmd install firebase-admin --no-audit --no-fund
+ & npm.cmd ci --omit=dev --no-audit --no-fund
  if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
 }
 & node preflight.mjs
