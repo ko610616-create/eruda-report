@@ -386,7 +386,7 @@ const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace
 </script>
 </head>
 <body>
-<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="부모님 알림">🔔 알림</button><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
+<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="지도진 관리">지도진</button><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
 <main id="view"><div class="empty">불러오는 중…</div></main>
 <nav id="nav" class="hide"></nav>
 <div class="toast" id="toast"></div>
@@ -659,7 +659,7 @@ let parentDemo=null;
 const demoAllowed=()=>!PARENT_TEST&&loaded&&S.owner===true&&!!S.user&&auth.currentUser?.uid===S.user.uid&&parentDemo?.uid===S.user.uid;
 const demoHash=()=>/^#parent-preview(?:-intro)?$/.test(location.hash);
 function setHeader(title,showLogout){$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!(isAdminPage()&&loaded&&(S.owner||S.canHome)));$('#bell').classList.add('hide')}
-$('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';window.scrollTo(0,0);renderAdmin();if(!stopNotices)watchNotices()};
+$('#bell').onclick=()=>{if(!isAdminPage()||!loaded||!S.owner||auth.currentUser?.uid!==S.user?.uid)return;if(S.tab==='quick')qDraft();S.sel=null;S.tab='staff';window.scrollTo(0,0);renderAdmin()};
 // 사용법(숨김): 사범님 화면에서 제목을 3초 안에 5번 누르기
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
@@ -1044,13 +1044,13 @@ const IC={chart:'M4 20V11M10 20V4M16 20v-6M3 20h18',photo:'M4 8h4l2-3h4l2 3h4v11
 const TABS=[['students',icon(IC.people),'원생'],['belt',icon(IC.belt),'띠 관리'],['quick',icon(IC.pen),'측정 입력'],['report',icon(IC.chart),'리포트'],['stories',icon(IC.photo),'이루다 스토리'],['help',icon(IC.help),'사용법']];
 function renderAdmin(){
   $('#nav').classList.remove('hide');
-  $('#nav').innerHTML=[...TABS.filter(t=>t[0]!=='help'),...(S.owner?[['parents',icon(IC.people),'학부모'],['staff',icon(IC.people),'지도진']]:[])].map(([k,i,l])=>`<button class="${S.tab===k?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
-  $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin()});
+  $('#nav').innerHTML=[...TABS.filter(t=>t[0]!=='help'),...(S.owner?[['parents',icon(IC.people),'학부모']]:[]),['notices',icon('M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4'),'알림']].map(([k,i,l])=>`<button class="${S.tab===k||k==='notices'&&S.tab==='staffNotices'?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
+  $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin();if(S.tab==='notices'&&!stopNotices)watchNotices()});
   const active=document.activeElement&&document.activeElement.id,caret=active&&document.activeElement.selectionStart;
   document.body.classList.toggle('wide',S.tab==='quick');
   $('#view').innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
   parentBadge();if(S.tab==='parents')drawParents();
-  $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.remove('hide');$('#bell').classList.toggle('on',['notices','staffNotices'].includes(S.tab));noticeBadge();
+  $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.toggle('hide',!S.owner);$('#bell').classList.toggle('on',S.tab==='staff');noticeBadge();
   installPromo(false);
   if(S.tab==='stories')loadAdminStories();
   if(active==='search'||active==='reportSearch'){const s=$('#'+active);if(s){s.focus();try{s.setSelectionRange(caret,caret)}catch(e){}}}
@@ -2329,7 +2329,7 @@ function staffNoticeLaunchHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice),unread=posts.filter(ownerNoticeUnread).length;
   return `<button type="button" id="openStaffNotices" class="card staff-notice-launch"><div class="grow"><b>💬 지도진 공지·전달사항</b><div class="staff-total">전체 ${posts.length}건</div></div><span class="staff-unread">미확인 ${unread}건</span><span class="staff-arrow" aria-hidden="true">›</span></button>`
 }
-function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
+function noticeBadge(){const b=document.querySelector('#nav [data-tab="notices"]');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
 const dayLabel=d=>`${+d.slice(5,7)}월 ${+d.slice(8,10)}일 (${'일월화수목금토'[new Date(d+'T00:00:00').getDay()]})`;
 const validNoticeDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00'));
