@@ -536,11 +536,22 @@ const auth=A.getAuth(app);
 const db=F.getFirestore(app);
 
 // ---------- shared drawing ----------
-const EX={run:['10m 짧게 달리기 시합 × 5회','제자리 빠르게 발 구르기 10초 × 5세트','계단 오르기 5분'],
- jump:['스쿼트 점프 10회 × 3세트','개구리 점프 놀이 10회','제자리 멀리뛰기 연습 10회'],
- situp:['윗몸일으키기 15회 × 3세트','플랭크 20~30초 × 3세트','누워서 다리 들기 10회 × 3세트'],
- moa:['줄넘기 모아뛰기 30초 × 5세트','제자리 두 발 콩콩 뛰기 1분','줄 없이 리듬 맞춰 뛰기 1분'],
- alt:['줄넘기 번갈아뛰기 30초 × 5세트','제자리 발 바꿔 뛰기 30초 × 5','사다리·선 밟기 놀이']};
+// 추천 운동: 측정 결과(약한 항목)에 따라 자동으로 바뀜. 횟수는 [만 7세 미만, 만 7세 이상]
+// 영상은 국민체육진흥공단 국민체력100 공식 페이지로 연결(복제하지 않음)
+const NFA={kid:'https://nfa.kspo.or.kr/classroom/program/0/selectPhysicalUpProgramByAgeSe01.kspo',teen:'https://nfa.kspo.or.kr/classroom/program/0/selectPhysicalUpProgramByAgeSe02.kspo',movie:'https://nfa.kspo.or.kr/classroom/program/selectPrescriptionMovieList.kspo'};
+const EX={
+ run:[{t:'지그재그 달리기',how:'물건 4개를 2m 간격으로 놓고 지그재그로 빠르게 왕복',d:['3회 × 2세트','5회 × 2세트']},{t:'제자리 빠르게 달리기',how:'무릎을 높이 올리며 제자리에서 빠르게',d:['10초 × 3세트','15초 × 3세트']}],
+ jump:[{t:'스쿼트',how:'발을 어깨너비로 벌리고 의자에 앉듯 엉덩이를 뒤로 뺐다 일어나기',d:['8회 × 2세트','12회 × 2세트']},{t:'두 발 모아 점프',how:'팔을 뒤로 흔들었다 앞으로 뻗으며 멀리 뛰고, 무릎을 굽혀 사뿐히 착지',d:['5회 × 2세트','8회 × 3세트']}],
+ situp:[{t:'몸통 버티기(플랭크)',how:'팔꿈치와 발끝으로 몸을 일자로 버티기 (힘들면 무릎 대고)',d:['10초 × 3세트','20초 × 3세트']},{t:'누워서 다리 들기',how:'누워서 두 다리를 붙여 천천히 들었다 내리기, 허리는 바닥에',d:['5회 × 2세트','10회 × 2세트']}],
+ moa:[{t:'기본 줄넘기(모아뛰기)',how:'두 발을 모아 가볍게 콩콩, 발뒤꿈치는 살짝 들고',d:['20초 × 3세트','30초 × 3세트']},{t:'리듬 점프',how:'줄 없이 박수 소리에 맞춰 두 발 모아 뛰기',d:['20초 × 3세트','30초 × 3세트']}],
+ alt:[{t:'번갈아 줄넘기',how:'달리듯 한 발씩 번갈아 넘기',d:['20초 × 3세트','30초 × 3세트']},{t:'스텝 운동',how:'바닥의 선을 앞뒤·옆으로 한 발씩 빠르게 밟기',d:['20초 × 3세트','30초 × 3세트']}]};
+function exHtml(r,weak){
+  const f=[...(r.records||[])].reverse().find(hasFit),m=ageMonths(r.birth,f?f.date:'');const young=m!==null&&m<84,i=young?0:1;
+  const link=young?NFA.kid:NFA.teen;
+  return`<div class="card" style="background:var(--pri-soft)"><h2>🏃 이번 달 운동 미션 <span class="meta">주 3회 · 집에서</span></h2>
+  ${weak.map(k=>`<div style="margin-top:10px"><b>${FI[k].l} 키우기</b>${EX[k].map(x=>`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${x.t}</b><b style="white-space:nowrap">${x.d[i]}</b></div><div class="meta" style="word-break:keep-all;margin-top:2px">${x.how}</div></div>`).join('')}</div>`).join('')}
+  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${link}" target="_blank" rel="noopener">${young?'유아':'어린이'} 운동 (국민체력100)</a><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${NFA.movie}" target="_blank" rel="noopener">공식 운동 영상</a></div>
+  <div class="note" style="word-break:keep-all">횟수는 예시예요. 아이가 힘들어하면 줄이고,<br>아프면 쉬어 주세요.<br>질병관리청은 어린이에게 <span style="white-space:nowrap">하루 60분 이상</span><br>몸을 움직이길 권해요. 태권도 수련과 바깥 놀이도 포함돼요.<br>운동 영상: 국민체육진흥공단 국민체력100</div></div>`}
 function trend(recs,key,color,label){
   const rs=recs.filter(r=>has(r,key));if(rs.length<2)return`<div class="note">${label} 기록이 2번 이상 쌓이면 그래프가 보여요.</div>`;
   const vals=rs.map(r=>+r[key]);let mn=Math.min(...vals),mx=Math.max(...vals);const pd=Math.max(1,(mx-mn)*.3);mn=Math.floor(mn-pd);mx=Math.ceil(mx+pd);
@@ -596,7 +607,7 @@ function feedback(st,recs){
     else if(up.length)L.push(`지난 측정보다 ${up.map(x=>x.k==='run'?`10m 달리기 ${x.d.txt} 단축`:`${FI[x.k].l} +${x.d.txt}`).join(', ')}! 꾸준히 늘고 있어요. 👍`);
     else L.push('이번에도 끝까지 도전해 기록을 남겼어요. 꾸준한 연습이 가장 큰 힘이에요. 💪');
     const weak=weakItems(recs);
-    if(weak.length)L.push(`다음 목표는 ${weak.map(k=>FI[k].l).join(', ')}! 아래 추천 운동을 집에서 주 3회 함께 해 보세요.`)}
+    if(weak.length)L.push(`다음 목표는 ${weak.map(k=>FI[k].l).join(', ')}! 아래 운동 미션을 집에서 주 3회 함께 해 보세요.`)}
   L.push(seasonLine());
   if(st.comment)L.push('\n'+byName(st.commentBy)+' 한마디: '+st.comment);
   return L.join('\n')}
@@ -903,7 +914,7 @@ function reportHtml(r,stories){
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(recs.length?feedback({name:r.name,commentBy:r.commentBy,comment:r.comment??String(r.feedback||'').split('사범님 한마디: ')[1]},recs):r.feedback||'')}</div></div>
   ${reportStoriesHtml(stories,'수련 사진')}
   ${f?`<div class="card"><h2>💪 체력 측정 <span class="meta">${esc(f.date)}</span></h2>${fitRows}</div>`:''}
-  ${weak.length?`<div class="card" style="background:var(--pri-soft)"><h2>🏃 집에서 해보는 추천 운동 <span class="meta">주 3회</span></h2>${weak.map(k=>`<div style="margin-top:6px"><b>${FI[k].l} 키우기</b><ul style="margin:4px 0 0;padding-left:1.2em">${EX[k].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>`:''}
+  ${weak.length?exHtml(r,weak):''}
   ${body.length?`<div class="card"><h2>📏 키 변화 (cm)</h2>${trend(recs,'h','#A01E2C','키')}<h2 style="margin-top:14px">⚖️ 몸무게 변화 (kg)</h2>${trend(recs,'w','#8C6A6F','몸무게')}</div>`:''}
   ${recs.length?`<div class="card"><h2>📋 측정 기록</h2><table><tr><th>날짜</th><th>키</th><th>몸무게</th><th>멀리뛰기</th></tr>${[...recs].reverse().map(x=>`<tr><td>${esc(x.date)}</td><td>${x.h??'-'}</td><td>${x.w??'-'}</td><td>${hv(x,'jump')?x.jump+'cm':'-'}</td></tr>`).join('')}</table></div>`:''}
   <div class="note" style="text-align:center">이 리포트는 도장에서 잰 기록을 바탕으로 한 참고 자료이며 의학적 진단이 아니에요.<br>성장이 걱정되시면 소아청소년과 상담을 권해요.<br>문의 <span class="tel">${esc(DOJO.tel)}</span></div>`}
