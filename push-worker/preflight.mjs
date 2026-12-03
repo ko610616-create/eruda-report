@@ -11,7 +11,7 @@ try{
  const user=await getAuth(app).getUser(uid);
  if(user.disabled||!user.email||/@(parent|guardian)\.example\.com$/.test(user.email))throw Error('Owner UID is not an enabled admin candidate.');
  const db=getFirestore(app);
- for(const name of ['guardians','grants','staff','kids','reports','notices']){
+ for(const name of ['guardians','grants','staff','kids','reports','notices','pushBroadcasts']){
    await db.collection(name).limit(1).select().get();
    console.log(name+': readable');
  }
