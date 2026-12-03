@@ -582,7 +582,7 @@ async function registerPush(){
   await F.setDoc(pushDoc(uid),{token,updatedAt:F.serverTimestamp()});
   activePushOwner=uid;
   try{localStorage.setItem(pushOptKey,uid)}catch(e){}
-  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
+  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
   return true;
 }
 function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent='🔔 푸시 설정';
