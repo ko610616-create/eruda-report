@@ -641,13 +641,13 @@ $('#bell').onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';w
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
-$('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -1007,7 +1007,7 @@ async function adminStart(){
   setHeader('이루다 관리',true);
   if(!loaded){$('#view').innerHTML='<div class="empty">불러오는 중…</div>';
     try{await loadAll();await loadStaff();
-      S.myName='큰사범님';S.canHome=false;if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists()){S.myName=d.data().name;S.canHome=!!d.data().home}}catch(e){}}
+      S.myName='큰사범님';S.canHome=false;S.canNoticeWrite=false;if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists()){S.myName=d.data().name;S.canHome=!!d.data().home;S.canNoticeWrite=d.data().approved===true&&d.data().noticeWrite===true}}catch(e){}}
       loaded=true;watchNotices();if(S.owner)watchParents()}catch(e){console.error(e);return staffGate()}}
   renderAdmin()}
 async function loadAll(){
@@ -1799,15 +1799,15 @@ function vStaff(){
   const l=[...(S.staff||[])].sort((a,b)=>(a.approved?1:0)-(b.approved?1:0)||String(a.name).localeCompare(String(b.name),'ko'));
   return`<div class="card"><h2>🧑‍🏫 지도진 계정</h2><div class="note" style="margin-top:0">지도진은 <b>이루다태권도.com/#admin</b> 에서 «처음이에요»로 가입 신청해요. 승인한 사람은 원생 정보·리포트·사진을 모두 보고 고치고 지울 수 있어요.</div></div>
   ${l.map(x=>`<div class="card"><div class="row"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${x.approved?'A':'B'}">${x.approved?'승인됨':'승인 대기'}</span></div><div class="meta">아이디 ${esc(staffId(x.email))}</div></div></div>
-    <div class="grid2" style="gap:8px;margin-top:10px">${x.approved?`<button class="btn ghost" data-st="off" data-id="${esc(x.id)}">승인 취소</button>`:`<button class="btn" data-st="on" data-id="${esc(x.id)}">승인</button>`}<button class="btn danger" data-st="del" data-id="${esc(x.id)}">삭제</button></div>${x.approved?`<button class="btn ghost full" style="margin-top:8px" data-st="home" data-id="${esc(x.id)}">«첫 화면» 버튼: ${x.home?'보임 ✓ (누르면 숨김)':'숨김 (누르면 보임)'}</button>`:''}</div>`).join('')||'<div class="card empty">아직 가입 신청이 없어요.</div>'}`}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]');if(!b)return;
+    <div class="grid2" style="gap:8px;margin-top:10px">${x.approved?`<button class="btn ghost" data-st="off" data-id="${esc(x.id)}">승인 취소</button>`:`<button class="btn" data-st="on" data-id="${esc(x.id)}">승인</button>`}<button class="btn danger" data-st="del" data-id="${esc(x.id)}">삭제</button></div>${x.approved?`<button class="btn ghost full" style="margin-top:8px" data-st="home" data-id="${esc(x.id)}">«첫 화면» 버튼: ${x.home?'보임 ✓ (누르면 숨김)':'숨김 (누르면 보임)'}</button><button type="button" class="btn ghost full" style="margin-top:8px" data-st="notice" data-id="${esc(x.id)}">전달사항 작성: ${x.noticeWrite?'허용 ✓ (누르면 해제)':'미허용 (누르면 허용)'}</button>`:''}</div>`).join('')||'<div class="card empty">아직 가입 신청이 없어요.</div>'}`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]');if(!b||!masterAllowed())return;
   const x=(S.staff||[]).find(s=>s.id===b.dataset.id);if(!x)return;const act=b.dataset.st;
   if(act==='on'&&!confirm(`${x.name} (아이디 ${staffId(x.email)}) 님을 승인할까요?\n원생 정보를 모두 볼 수 있게 돼요.`))return;
   if(act==='del'&&!confirm(`${x.name} 님의 신청·권한을 삭제할까요?`))return;
   b.disabled=true;
   try{const ref=F.doc(db,'staff',x.id);
-    if(act==='del')await F.deleteDoc(ref);else{const{id,...o}=x;await F.setDoc(ref,act==='home'?{...o,home:!x.home}:{...o,approved:act==='on'})}
-    await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':act==='home'?'바꿨어요. 그 지도진이 다시 접속하면 적용돼요':'삭제했어요')}
+    if(act==='del')await F.deleteDoc(ref);else if(act==='home')await F.updateDoc(ref,{home:!x.home});else if(act==='notice'&&x.approved)await F.updateDoc(ref,{noticeWrite:!x.noticeWrite});else if(act==='on'||act==='off')await F.updateDoc(ref,{approved:act==='on',...(act==='off'?{noticeWrite:false}:{})});else return;
+    await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':act==='home'||act==='notice'?'권한을 바꿨어요. 그 지도진이 다시 접속하면 적용돼요':'삭제했어요')}
   catch(err){console.error(err);toast('처리하지 못했어요'+why(err));b.disabled=false}});
 
 // ---------- 큰사범님 전용 전체 학부모 리포트 (기존 Firebase 인증 유지) ----------
@@ -2072,32 +2072,56 @@ function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
 // 확인은 사람마다 따로: 내가 누르기 전까지 내 화면에는 '새 알림'으로 남음
 const myId=()=>S.user?.uid||'me';
 const seenNotice=n=>!!(n.checkedBy||{})[myId()];
-const isOwnerNotice=n=>typeof n.key==='string'&&n.key.startsWith('owner:')&&n.name==='원장님'&&n.type==='기타';
-const ownerNoticeUnread=n=>isOwnerNotice(n)&&n.key!=='owner:'+myId()&&!seenNotice(n);
-const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):n.date===ymd(new Date())&&!seenNotice(n)).length; // 원장님 전달사항은 날짜와 관계없이 미확인 표시
+const isOwnerNotice=n=>typeof n.key==='string'&&n.type==='기타'&&((n.key.startsWith('owner:')&&n.name==='원장님')||n.key.startsWith('staff-note:'));
+const noticeAuthor=n=>String(n.key||'').split(':').slice(1).join(':');
+const ownerNoticeUnread=n=>isOwnerNotice(n)&&noticeAuthor(n)!==myId()&&!seenNotice(n);
+const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):n.date===ymd(new Date())&&!seenNotice(n)).length;
+const canWriteNotice=()=>isAdminPage()&&loaded&&!!S.user&&auth.currentUser?.uid===S.user.uid&&(S.owner===true||S.canNoticeWrite===true);
+async function verifyNoticeWriter(uid){
+  if(!canWriteNotice()||S.user.uid!==uid)return null;
+  if(S.owner){await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));return canWriteNotice()&&S.user.uid===uid?'원장님':null}
+  const d=await F.getDocFromServer(F.doc(db,'staff',uid)),v=d.exists()?d.data():null;
+  if(!v||v.approved!==true||v.noticeWrite!==true){S.canNoticeWrite=false;return null}
+  return canWriteNotice()&&S.user.uid===uid?String(v.name||'지도진').slice(0,20):null;
+}
 function ownerNoticeSheet(){
-  if(!masterAllowed())return;
+  if(!canWriteNotice())return;
   const uid=S.user.uid;
-  const bg=sheet(`<h3>📌 원장님 전달사항 작성</h3><div class="note">지도진 전용 알림입니다. 학부모에게는 발송하지 않으며 지도진마다 확인 여부가 기록돼요.</div><label>전달할 내용 (200자 이내)</label><textarea id="ownerMemo" maxlength="200" placeholder="예) 오늘 수업 전 차량 명단을 확인해 주세요." style="min-height:150px"></textarea><div class="meta" id="ownerMemoCount">0 / 200</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>취소</button><button type="button" class="btn grow" data-owner-send>알림 올리기</button></div><div class="note" id="ownerStatus" role="status"></div>`);
+  const bg=sheet(`<h3>💬 지도진 전달사항 작성</h3><div class="note">카톡처럼 전달사항 한 건씩 올려 주세요. 각 글마다 지도진이 개별 확인할 수 있어요. 학부모에게는 보내지지 않아요.</div><label>전달할 내용 (200자 이내)</label><textarea id="ownerMemo" maxlength="200" placeholder="예) 오늘 5시부 도보 등원입니다." style="min-height:150px"></textarea><div class="meta" id="ownerMemoCount">0 / 200</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-send>한 건 올리기</button></div><div class="note" id="ownerStatus" role="status"></div>`);
   const memo=bg.querySelector('#ownerMemo'),send=bg.querySelector('[data-owner-send]'),cancel=bg.querySelector('[data-owner-cancel]'),status=bg.querySelector('#ownerStatus');
+  let sending=false;
   memo.oninput=()=>bg.querySelector('#ownerMemoCount').textContent=memo.value.length+' / 200';
-  cancel.onclick=()=>bg.remove();
-  send.onclick=async()=>{if(!masterAllowed()||S.user.uid!==uid)return;const message=memo.value.trim();if(!message){status.textContent='전달할 내용을 입력해 주세요.';return}
-    send.disabled=cancel.disabled=true;status.textContent='올리는 중…';
-    try{await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));if(!masterAllowed()||S.user.uid!==uid||!bg.isConnected)return;
-      const ref=F.doc(F.collection(db,'notices')),now=new Date().toISOString(),post={key:'owner:'+uid,name:'원장님',type:'기타',date:ymd(new Date()),memo:message.slice(0,200),createdAt:now,checked:false};
+  cancel.onclick=()=>{if(!sending){bg.remove();if(isAdminPage()&&loaded)renderAdmin()}};
+  bg.addEventListener('click',e=>{if(e.target===bg&&sending)e.stopImmediatePropagation()},true);
+  send.onclick=async()=>{if(!canWriteNotice()||S.user.uid!==uid||sending)return;const message=memo.value.trim();if(!message){status.textContent='전달할 내용을 입력해 주세요.';return}
+    sending=true;send.disabled=cancel.disabled=memo.disabled=true;status.textContent='올리는 중…';
+    try{const writer=await verifyNoticeWriter(uid);if(!writer||!bg.isConnected){status.textContent='작성 권한을 확인해 주세요.';return}
+      const ref=F.doc(F.collection(db,'notices')),now=new Date().toISOString(),post={key:(S.owner?'owner:':'staff-note:')+uid,name:writer,type:'기타',date:ymd(new Date()),memo:message.slice(0,200),createdAt:now,checked:false};
       await F.setDoc(ref,post);if(!(S.notices||[]).some(n=>n.id===ref.id))S.notices=[...(S.notices||[]),{id:ref.id,...post}];
-      bg.remove();if(isAdminPage()&&S.tab==='notices'&&loaded)renderAdmin();toast('원장님 전달사항을 올렸어요');
+      memo.value='';memo.oninput();status.textContent='올렸어요. 다음 전달사항도 바로 작성할 수 있어요.';
+      if(isAdminPage()&&S.tab==='notices'&&loaded)renderAdmin();toast('전달사항을 올렸어요');
     }catch(e){console.error(e);status.textContent='올리지 못했어요'+why(e)}
-    finally{send.disabled=cancel.disabled=false}
+    finally{sending=false;send.disabled=cancel.disabled=memo.disabled=false}
   };
 }
+function noticeReaders(x){
+  const author=noticeAuthor(x),checks=x.checkedBy||{},who=Object.entries(checks).filter(([id,name])=>id!==author&&!!name);
+  const staff=(S.staff||[]).filter(s=>s.approved&&s.id!==author);
+  const eligible=S.owner?[...staff,...(myId()===author||staff.some(s=>s.id===myId())?[]:[{id:myId(),name:'큰사범님'}])]:[];
+  return {who,eligible,yes:eligible.filter(s=>!!checks[s.id]),no:eligible.filter(s=>!checks[s.id])};
+}
+function noticePeopleSheet(id){
+  const x=(S.notices||[]).find(n=>n.id===id&&isOwnerNotice(n));if(!x)return;
+  const {who,yes,no}=noticeReaders(x);
+  const bg=sheet(`<h3>확인한 지도진 ${who.length}명</h3><div class="note">${esc(x.memo)}</div>${(S.owner?yes.map(s=>s.name):who.map(([,name])=>name)).map(n=>`<div class="item">✓ ${esc(n)}</div>`).join('')||'<div class="empty">아직 확인한 사람이 없어요.</div>'}${S.owner?`<h3 style="margin-top:16px">미확인 ${no.length}명</h3>${no.map(s=>`<div class="item">${esc(s.name)}</div>`).join('')||'<div class="note">모두 확인했어요.</div>'}`:''}<button class="btn full" data-x style="margin-top:12px">닫기</button>`);
+  bg.querySelector('[data-x]').onclick=()=>{bg.remove();if(isAdminPage()&&loaded)renderAdmin()};
+}
 function ownerNoticesHtml(){
-  const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>Number(ownerNoticeUnread(b))-Number(ownerNoticeUnread(a))||String(b.createdAt).localeCompare(String(a.createdAt)));
-  const row=x=>{const approved=(S.staff||[]).filter(s=>s.approved&&s.id!==myId()),checks=x.checkedBy||{},who=Object.entries(checks).filter(([id])=>id!==x.key.slice(6)).map(([,name])=>name);
-    const yes=approved.filter(s=>!!checks[s.id]),no=approved.filter(s=>!checks[s.id]),mine=seenNotice(x);
-    return `<div class="item" style="display:block"><div class="row"><b class="grow">📌 원장님 전달사항</b><span class="tag ${mine||S.owner?'A':'B'}">${S.owner?'지도진 '+yes.length+'/'+approved.length+'명 확인':mine?'확인 완료':'미확인'}</span></div><div class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px">${esc(x.memo)}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 확인한 지도진이 없어요.'}</div>${S.owner?`<div class="meta" style="color:var(--bad)">${no.length?'미확인: '+no.map(s=>esc(s.name)).join(', '):'모든 승인 지도진 확인 완료'}</div>`:''}<div class="row" style="margin-top:8px">${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:mine?'<span class="meta">✓ 확인했습니다</span>':`<button class="btn full" data-nok="${esc(x.id)}">✓ 확인했습니다</button>`}</div></div>`};
-  return `<div class="card"><h2>📌 원장님 전달사항 <span class="meta">${posts.length}건</span></h2>${S.owner?'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원장님 전용 · 전달사항 작성</button>':''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">원장님이 삭제하기 전까지 보이며 확인은 지도진별로 기록됩니다.</div></div>`;
+  const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
+  const row=x=>{const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
+    const count=who.length,check=own||mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
+    return `<article class="item" style="display:block;padding:12px 0"><div class="row"><b class="grow">${esc(x.name)}</b><span class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</span></div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(x.memo)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(s.name)).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
+  return `<div class="card"><h2>💬 지도진 전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 전달사항 작성</button>':''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 원장님이 삭제할 때까지 유지됩니다.</div></div>`;
 }
 function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
@@ -2112,11 +2136,12 @@ function vNotices(){ // 그날의 일정: 오늘 / 내일 이후. 지난 날은 
   const sum=NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]).filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
   return`${ownerNoticesHtml()}<div class="card" ${now.some(n=>!seenNotice(n))?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
-   <div class="note">날짜가 지난 학부모 알림은 화면에서 사라져요. 원장님 전달사항은 삭제할 때까지 유지돼요. 휴대폰 알림은 울리지 않으니 수업 전에 확인해 주세요.</div>`}
+   <div class="note">날짜가 지난 학부모 알림은 화면에서 사라져요. 지도진 전달사항은 원장님이 삭제할 때까지 유지돼요. 휴대폰 알림은 울리지 않으니 수업 전에 확인해 주세요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
-  if(e.target.closest('#ownerNoticeWrite')){if(masterAllowed())ownerNoticeSheet();return}
+  if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
+  const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
-  const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&isOwnerNotice(n)&&S.owner)return;
+  const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&isOwnerNotice(n)&&noticeAuthor(n)===myId())return;
   const ref=F.doc(db,'notices',id);
   if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
   b.disabled=true;
