@@ -539,13 +539,16 @@ const db=F.getFirestore(app);
 // 추천 운동: 측정 결과(약한 항목)에 따라 자동으로 바뀜. 횟수는 [만 7세 미만, 만 7세 이상]
 // 영상은 국민체육진흥공단 국민체력100 공식 페이지로 연결(복제하지 않음)
 const NFA={kid:'https://nfa.kspo.or.kr/classroom/program/0/selectPhysicalUpProgramByAgeSe01.kspo',teen:'https://nfa.kspo.or.kr/classroom/program/0/selectPhysicalUpProgramByAgeSe02.kspo',movie:'https://nfa.kspo.or.kr/classroom/program/selectPrescriptionMovieList.kspo'};
-// 집에서 하는 놀이 미션(층간소음: 실내는 뛰지 않는 놀이, 줄넘기는 밖에서). d = [만 7세 미만, 만 7세 이상]
+// 집에서 하는 놀이 미션: 종목마다 6가지, 달마다 2가지씩 바뀜(3달 주기).
+// 층간소음: 실내는 뛰지 않는 놀이, 줄넘기·사방치기는 밖에서. d = [만 7세 미만, 만 7세 이상]
 const EX={
- run:[{t:'손뼉 잡기 놀이',how:'바닥에 인형을 놓고 마주 앉아요. 엄마·아빠가 손뼉을 치면 먼저 인형을 잡는 사람이 이겨요',d:['10판','15판']},{t:'빨래집게 떼기',how:'서로 옷에 빨래집게를 5개씩 붙이고, 걸어 다니며 상대 집게를 먼저 다 떼면 승리',d:['1분 × 3판','1분 × 4판']}],
- jump:[{t:'의자 엉덩이 콕',how:'노래 한 소절마다 의자에 엉덩이만 살짝 닿았다 일어나요(스쿼트)',d:['8회 × 2번','12회 × 2번']},{t:'곰·게 걸음 경주',how:'손바닥과 발로 곰처럼, 누워서 게처럼 거실 끝까지 기어가기 시합',d:['거실 왕복 2번','거실 왕복 3번']}],
- situp:[{t:'플랭크 터널',how:'아이가 팔꿈치와 발끝으로 버티면 그 밑으로 장난감 자동차를 통과시켜요',d:['10초 × 3번','20초 × 3번']},{t:'발로 인형 배달',how:'누워서 두 발 사이에 인형을 끼우고 다리를 들어 엄마·아빠 손에 배달해요',d:['5회 × 2번','10회 × 2번']}],
- moa:[{t:'까치발 리듬 놀이',how:'노래에 맞춰 발뒤꿈치를 들었다 천천히 내려요. 뛰지 않아서 소리가 나지 않아요',d:['20회 × 2번','30회 × 2번']},{t:'놀이터 모아뛰기',how:'줄넘기는 놀이터나 공원에서! 두 발 모아 가볍게 콩콩',d:['20초 × 3번','30초 × 3번'],out:1}],
- alt:[{t:'무릎 박수 걷기',how:'제자리에서 걷듯이 무릎을 번갈아 올려 손바닥으로 터치해요',d:['20회 × 2번','30회 × 2번']},{t:'놀이터 번갈아뛰기',how:'줄넘기는 놀이터나 공원에서! 달리듯 한 발씩 번갈아 넘기',d:['20초 × 3번','30초 × 3번'],out:1}]};
+ run:[{t:'손뼉 잡기 놀이',how:'바닥에 인형을 놓고 마주 앉아요. 손뼉 소리가 나면 먼저 인형을 잡는 사람이 이겨요',d:['10판','15판']},{t:'빨래집게 떼기',how:'서로 옷에 빨래집게를 5개씩 붙이고, 걸어 다니며 상대 집게를 먼저 다 떼면 승리',d:['1분 × 3판','1분 × 4판']},{t:'신호등 놀이',how:'«초록불»이면 두 손을 빠르게 흔들고 «빨간불»이면 그대로 얼음!',d:['1분 × 2판','1분 × 3판']},{t:'풍선 지키기',how:'풍선을 손으로 톡톡 쳐서 바닥에 떨어지지 않게 해요. 걸어서만 움직이기',d:['10번 연속','20번 연속']},{t:'거울 놀이',how:'엄마·아빠가 하는 동작을 거울처럼 바로 따라 해요. 점점 빠르게',d:['1분 × 2판','1분 × 3판']},{t:'숟가락 공 배달',how:'숟가락에 작은 공이나 귤을 올리고 떨어뜨리지 않게 빠르게 걸어 옮기기',d:['2번 왕복','3번 왕복']}],
+ jump:[{t:'의자 엉덩이 콕',how:'노래 한 소절마다 의자에 엉덩이만 살짝 닿았다 일어나요(스쿼트)',d:['8회 × 2번','12회 × 2번']},{t:'곰·게 걸음 경주',how:'손바닥과 발로 곰처럼, 누워서 게처럼 거실 끝까지 기어가기 시합',d:['거실 왕복 2번','거실 왕복 3번']},{t:'개구리 버티기',how:'개구리처럼 쪼그려 앉아 두 손을 바닥에 대고 노래 한 소절 버티기',d:['15초 × 3번','25초 × 3번']},{t:'벽 의자 놀이',how:'벽에 등을 대고 의자에 앉은 것처럼 버텨요. 누가 오래 버티나 시합',d:['10초 × 3번','20초 × 3번']},{t:'홍학 서기',how:'한 발로 서서 머리 위에 인형을 올리고 버티기. 발을 바꿔서도',d:['10초씩 양발','20초씩 양발']},{t:'수건 징검다리',how:'바닥에 수건을 띄엄띄엄 놓고 큰 걸음으로 천천히 건너기(런지)',d:['2번 건너기','3번 건너기']}],
+ situp:[{t:'플랭크 터널',how:'아이가 팔꿈치와 발끝으로 버티면 그 밑으로 장난감 자동차를 통과시켜요',d:['10초 × 3번','20초 × 3번']},{t:'발로 인형 배달',how:'누워서 두 발 사이에 인형을 끼우고 다리를 들어 엄마·아빠 손에 배달해요',d:['5회 × 2번','10회 × 2번']},{t:'비행기 놀이',how:'엎드려서 두 팔과 두 다리를 쭉 들고 비행기처럼 날아요',d:['10초 × 3번','15초 × 3번']},{t:'엉덩이 다리 놀이',how:'누워서 무릎을 세우고 엉덩이를 들어 다리를 만들면 그 밑으로 공을 굴려요',d:['10초 × 3번','20초 × 3번']},{t:'허공 자전거',how:'누워서 두 다리로 하늘에 자전거를 타요. 앞으로 뒤로',d:['20초 × 2번','30초 × 2번']},{t:'V자 풍선 패스',how:'엉덩이로 앉아 두 발을 살짝 들고 풍선을 주고받아요',d:['10번','20번']}],
+ moa:[{t:'까치발 리듬 놀이',how:'노래에 맞춰 발뒤꿈치를 들었다 천천히 내려요. 뛰지 않아서 소리가 나지 않아요',d:['20회 × 2번','30회 × 2번']},{t:'놀이터 모아뛰기',how:'줄넘기는 놀이터나 공원에서! 두 발 모아 가볍게 콩콩',d:['20초 × 3번','30초 × 3번'],out:1},{t:'박수 리듬 따라 하기',how:'엄마·아빠가 치는 박수 리듬을 똑같이 따라 쳐요. 점점 길게',d:['10문제','15문제']},{t:'풍선 튕기기',how:'손바닥으로 풍선을 위로 계속 튕겨요. 몇 번까지 갈 수 있을까?',d:['30번','50번']},{t:'놀이터 사방치기',how:'바깥에서 분필로 칸을 그려 사방치기',d:['3판','5판'],out:1},{t:'노래 한 곡 춤추기',how:'좋아하는 노래에 맞춰 팔과 몸으로 춤춰요. 발은 뛰지 않고',d:['1곡','2곡']}],
+ alt:[{t:'무릎 박수 걷기',how:'제자리에서 걷듯이 무릎을 번갈아 올려 손바닥으로 터치해요',d:['20회 × 2번','30회 × 2번']},{t:'놀이터 번갈아뛰기',how:'줄넘기는 놀이터나 공원에서! 달리듯 한 발씩 번갈아 넘기',d:['20초 × 3번','30초 × 3번'],out:1},{t:'반대쪽 터치',how:'오른손으로 왼 무릎, 왼손으로 오른 무릎을 번갈아 터치해요',d:['20회 × 2번','30회 × 2번']},{t:'종이 징검다리',how:'종이를 바닥에 놓고 한 발씩 번갈아 밟으며 건너요',d:['2번 왕복','3번 왕복']},{t:'놀이터 계단 오르기',how:'놀이터 계단을 한 발씩 번갈아 오르내려요',d:['3번','5번'],out:1},{t:'아기 기기 경주',how:'손과 무릎으로 기어서 거실 끝까지. 오른손·왼무릎이 같이 나가요',d:['거실 왕복 2번','거실 왕복 3번']}]};
+const MON=new Date().getMonth()+1;
+const playsOf=k=>{const l=EX[k],p=(MON%3)*2;return[l[p],l[p+1]]};
 // 운동 미션 종목: 2회차부터는 덜 늘어난 종목(맞춤), 첫 측정은 잰 종목, 기록이 없으면 기본(멀리뛰기·모아뛰기)
 function missionItems(recs){
   const weak=weakItems(recs);if(weak.length)return{keys:weak,custom:true};
@@ -555,10 +558,10 @@ function missionItems(recs){
 function exHtml(r,mi){
   const weak=mi.keys,f=[...(r.records||[])].reverse().find(hasFit),m=ageMonths(r.birth,f?f.date:TODAY);const young=m!==null&&m<84,i=young?0:1;
   const link=young?NFA.kid:NFA.teen;
-  return`<div class="card" style="background:var(--pri-soft)"><h2>🏃 이번 달 ${mi.custom?'맞춤 ':''}놀이 미션 <span class="meta">주 3회 · 가족과 함께</span></h2>${mi.custom?'<div class="note" style="margin-top:0">지난 측정보다 덜 늘어난 종목을 골랐어요.</div>':'<div class="note" style="margin-top:0">체력 측정을 2번 하면 우리 아이에게 맞춘 놀이로 바뀌어요.</div>'}
-  ${weak.map(k=>`<div style="margin-top:10px"><b>${FI[k].l} 키우기</b>${EX[k].map(x=>`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${x.t} <span class="tag ${x.out?'B':'A'}" style="font-size:.7rem;vertical-align:middle">${x.out?'밖에서':'집 안 · 조용히'}</span></b><b style="white-space:nowrap">${x.d[i]}</b></div><div class="meta" style="word-break:keep-all;margin-top:2px">${x.how}</div></div>`).join('')}</div>`).join('')}
+  return`<div class="card" style="background:var(--pri-soft)"><h2>🏃 ${MON}월 ${mi.custom?'맞춤 ':''}놀이 미션 <span class="meta">주 3회 · 가족과 함께</span></h2>${mi.custom?'<div class="note" style="margin-top:0">지난 측정보다 덜 늘어난 종목을 골랐어요.</div>':'<div class="note" style="margin-top:0">체력 측정을 2번 하면 우리 아이에게 맞춘 놀이로 바뀌어요.</div>'}
+  ${weak.map(k=>`<div style="margin-top:10px"><b>${FI[k].l} 키우기</b>${playsOf(k).map(x=>`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${x.t} <span class="tag ${x.out?'B':'A'}" style="font-size:.7rem;vertical-align:middle">${x.out?'밖에서':'집 안 · 조용히'}</span></b><b style="white-space:nowrap">${x.d[i]}</b></div><div class="meta" style="word-break:keep-all;margin-top:2px">${x.how}</div></div>`).join('')}</div>`).join('')}
   <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${link}" target="_blank" rel="noopener">${young?'유아':'어린이'} 운동 (국민체력100)</a><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${NFA.movie}" target="_blank" rel="noopener">공식 운동 영상</a></div>
-  <div class="note" style="word-break:keep-all">집 안 놀이는 뛰지 않는 것으로 골랐어요(층간소음).<br>매트 위에서 하면 더 안전해요.<br>횟수는 예시예요. 아이가 힘들어하면 줄이고,<br>아프면 쉬어 주세요.<br>질병관리청은 어린이에게 <span style="white-space:nowrap">하루 60분 이상</span><br>몸을 움직이길 권해요. 태권도 수련과 바깥 놀이도 포함돼요.<br>운동 영상: 국민체육진흥공단 국민체력100</div></div>`}
+  <div class="note" style="word-break:keep-all">놀이는 달마다 새로 바뀌어요.<br>집 안 놀이는 뛰지 않는 것으로 골랐어요(층간소음).<br>매트 위에서 하면 더 안전해요.<br>횟수는 예시예요. 아이가 힘들어하면 줄이고,<br>아프면 쉬어 주세요.<br>질병관리청은 어린이에게 <span style="white-space:nowrap">하루 60분 이상</span><br>몸을 움직이길 권해요. 태권도 수련과 바깥 놀이도 포함돼요.<br>운동 영상: 국민체육진흥공단 국민체력100</div></div>`}
 function trend(recs,key,color,label){
   const rs=recs.filter(r=>has(r,key));if(rs.length<2)return`<div class="note">${label} 기록이 2번 이상 쌓이면 그래프가 보여요.</div>`;
   const vals=rs.map(r=>+r[key]);let mn=Math.min(...vals),mx=Math.max(...vals);const pd=Math.max(1,(mx-mn)*.3);mn=Math.floor(mn-pd);mx=Math.ceil(mx+pd);
