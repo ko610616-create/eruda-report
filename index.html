@@ -364,7 +364,7 @@ const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace
 </script>
 </head>
 <body>
-<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="부모님 알림">🔔 알림</button><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header>
+<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="부모님 알림">🔔 알림</button><button id="home" class="hide">첫 화면</button><button id="logout" class="hide">로그아웃</button></header><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
 <main id="view"><div class="empty">불러오는 중…</div></main>
 <nav id="nav" class="hide"></nav>
 <div class="toast" id="toast"></div>
@@ -533,9 +533,13 @@ function famGroups(list){const m=new Map();for(const s of list)for(const p of ph
 const sibsOf=(fam,s,p)=>[...new Map((fam.get(digits(p))||[]).filter(x=>normName(x.name)!==normName(s.name)).map(x=>[normName(x.name),x])).values()];
 const sibNote=list=>{const fam=famGroups(S.students);return list.some(s=>s&&phonesOf(s).some(p=>sibsOf(fam,s,p).length))?' · 형제 페이지는 «리포트 올리기»를 다시 눌러야 바뀌어요':''};
 const phoneSig=s=>normName(s.name)+'|'+phonesOf(s).map(digits).sort().join(',');
-const app=initializeApp(firebaseConfig);
-const auth=A.getAuth(app);
+// Parent QA uses a separate Firebase app/auth session, never the administrator's credentials.
+const PARENT_TEST=new URLSearchParams(location.search).get('parent-test')==='1';
+const app=PARENT_TEST?initializeApp(firebaseConfig,'eruda-parent-test'):initializeApp(firebaseConfig);
+const auth=PARENT_TEST?A.initializeAuth(app,{persistence:A.browserSessionPersistence}):A.getAuth(app);
 const db=F.getFirestore(app);
+const parentIdStorage=PARENT_TEST?sessionStorage:localStorage;
+const parentIdKey=PARENT_TEST?'erudaTestId':'erudaId';
 
 // ---------- shared drawing ----------
 // 추천 운동: 측정 결과(약한 항목)에 따라 자동으로 바뀜. 횟수는 [만 7세 미만, 만 7세 이상]
@@ -635,7 +639,8 @@ let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;cons
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
 $('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.staff=[];S.tab='students';A.signOut(auth)};
-const isAdminPage=()=>location.hash.startsWith('#admin');
+const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
+if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 window.addEventListener('hashchange',()=>route());
 
 A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid)masterReportsUid=null;S.user=u;route()});
@@ -646,6 +651,8 @@ async function route(){
   stopParentReport=undefined;
   document.querySelector('#installTop')?.remove();
   const u=S.user;
+  if(PARENT_TEST&&u&&!isParentEmail(u.email)){await A.signOut(auth);return}
+  if(PARENT_TEST&&location.hash.startsWith('#admin'))history.replaceState(null,'',location.pathname+location.search);
   const invite=location.hash.match(/^#invite=([0-9a-f]{64})$/);
   if(invite)return inviteScreen(invite[1]);
   if(u&&!isParentEmail(u.email)&&!isAdminPage()&&!showAdminIntro){
@@ -658,7 +665,8 @@ async function route(){
     if(!u||isParentEmail(u.email))return adminLogin();
     return adminStart();
   }
-  if(isParent()&&entered)return parentReport();
+  if(isParent()&&entered){document.body.classList.remove('at-door');return parentReport()}
+  if(PARENT_TEST&&!u)document.body.classList.add('at-door');
   return parentLogin();
 }
 
@@ -666,7 +674,7 @@ async function route(){
 // 학부모 화면
 // =====================================================================
 var pmode='login';
-let entered=false; // 홍보 화면을 지나 안으로 들어갔는지 (앱을 새로 열면 항상 홍보 화면부터)
+let entered=PARENT_TEST; // 테스트 모드에서만 기존 테스트 세션으로 바로 진입
 const isParent=()=>!!S.user&&isParentEmail(S.user.email);
 function showDoor(on){if(on&&isParent()){entered=true;document.body.classList.remove('at-door');window.scrollTo(0,0);route();return}
   if(document.body.classList.contains('at-door')===on)return;document.body.classList.toggle('at-door',on);window.scrollTo(0,0)}
@@ -679,12 +687,12 @@ function parentLogin(){
    <label>보호자 휴대폰 번호</label><input id="pPhone" type="tel" inputmode="numeric" placeholder="010-0000-0000">
    <label>${pmode==='join'?'사용할 비밀번호 (6자리 이상)':'비밀번호'}</label><input id="pPw" type="password" ${pmode==='join'?'autocomplete="new-password"':'autocomplete="current-password"'}>
    ${pmode==='join'?'<label>비밀번호 확인</label><input id="pPw2" type="password" autocomplete="new-password">':''}
-   <label class="keep"><input type="checkbox" id="pKeep" checked> 아이디 기억 · 자동 로그인</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'가입 신청하기':'리포트 보기'}</button>
+   <label class="keep"><input type="checkbox" id="pKeep" checked> ${PARENT_TEST?'이 탭에서 테스트 로그인 유지':'아이디 기억 · 자동 로그인'}</label><button class="btn full" id="pGo" style="margin-top:14px">${pmode==='join'?'가입 신청하기':'리포트 보기'}</button>
    <div class="note">${pmode==='join'?'신청하면 큰사범님이 확인한 뒤 리포트가 열려요. 형제는 한 번만 신청해 주세요. 이미 쓰시던 분은 «로그인»으로 들어오시면 돼요.':'비밀번호를 잊으셨으면 도장(<span class="tel">'+esc(DOJO.tel)+'</span>)에 말씀해 주세요.'}</div>
   </div></div></section>`;
   if(isParent()){document.body.classList.remove('at-door');$('#view').querySelector('.swipe-hint').innerHTML='← 옆으로 밀면 <b>내 아이 리포트</b>';window.scrollTo(0,0)}
   // 지도진 입구(숨김): 맨 위 엠블럼을 3초 안에 5번 누르면 지도진 로그인
-  let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];location.hash='#admin'}};
+  let taps=[];$('#view').querySelector('.gate .brand').onclick=()=>{const t=Date.now();taps=[...taps.filter(x=>t-x<3000),t];if(taps.length>=5){taps=[];if(!PARENT_TEST)location.hash='#admin'}};
   $('#goForm').onclick=()=>showDoor(true);
   $('#view').querySelectorAll('[data-door]').forEach(b=>b.onclick=()=>showDoor(b.dataset.door==='1'));
   // 손가락으로 오른쪽→왼쪽: 로그인, 왼쪽→오른쪽: 도장 소개
@@ -693,7 +701,7 @@ function parentLogin(){
     if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.6)showDoor(dx<0)};
   $('#view').querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pmode=b.dataset.pm;parentLogin()});
   // 이 기기에 이름·번호만 기억 (비밀번호는 저장하지 않음)
-  try{const m=JSON.parse(localStorage.getItem('erudaId'));if(m){$('#pName').value=m.name;$('#pPhone').value=m.phone}}catch(e){}
+  try{const m=JSON.parse(parentIdStorage.getItem(parentIdKey));if(m){$('#pName').value=m.name;$('#pPhone').value=m.phone}}catch(e){}
   $('#pGo').onclick=async()=>{
     const name=$('#pName').value,phone=$('#pPhone').value,pw=$('#pPw').value;
     if(!normName(name)||digits(phone).length<10){toast('아이 이름과 휴대폰 번호를 확인해 주세요');return}
@@ -706,9 +714,9 @@ function parentLogin(){
     const keep=$('#pKeep').checked;
     entered=true;
     try{
-      try{keep?localStorage.setItem('erudaId',JSON.stringify({name,phone})):localStorage.removeItem('erudaId')}catch(e){}
+      try{keep?parentIdStorage.setItem(parentIdKey,JSON.stringify({name,phone})):parentIdStorage.removeItem(parentIdKey)}catch(e){}
       // 체크하면 창을 닫아도 로그인 유지, 해제하면 창을 닫을 때 로그아웃
-      await A.setPersistence?.(auth,keep?A.browserLocalPersistence:A.browserSessionPersistence);
+      await A.setPersistence?.(auth,PARENT_TEST?A.browserSessionPersistence:keep?A.browserLocalPersistence:A.browserSessionPersistence);
       if(apply){
         try{await A.createUserWithEmailAndPassword(auth,mine,pw)}
         catch(e){if(!String(e?.code).includes('email-already-in-use'))throw e;await A.signInWithEmailAndPassword(auth,mine,pw)}
@@ -732,6 +740,7 @@ function parentReport(){
   setHeader(DOJO.name,true);
   installPromo();
   const nav=$('#nav');
+  $('#view').dataset.p='';
   nav.classList.remove('hide');
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
@@ -889,7 +898,7 @@ function inviteScreen(token){
       <button class="btn ghost full" id="vX" style="margin-top:8px">처음 화면으로</button>
       <div class="note" id="vMsg" role="status"></div></div>`;
     $('#view').querySelectorAll('[data-iv]').forEach(b=>b.onclick=()=>{join=b.dataset.iv==='1';draw()});
-    $('#vX').onclick=()=>{history.replaceState(null,'',location.pathname);route()};
+    $('#vX').onclick=()=>{history.replaceState(null,'',location.pathname+location.search);route()};
     $('#vGo').onclick=go;
   };
   async function go(){
@@ -918,7 +927,7 @@ function inviteScreen(token){
       else batch.set(gref,{email,name:inv.name,phone:inv.phone,relation:inv.relation,childName:'',birth:'',status:'approved',sponsor:inv.from,via:'invite',createdAt:now,invite:token});
       for(const sid of inv.kids)if(!have.includes(sid))batch.set(F.doc(db,'grants',uid+'_'+sid),{uid,sid,name:inv.names[sid],from:inv.from,invite:token,createdAt:now});
       try{await limit(batch.commit(),15000)}catch(e){console.error(e);throw'초대를 처리하지 못했어요. 보내신 분께 새 링크를 부탁해 주세요.'}
-      inviting=false;entered=true;history.replaceState(null,'',location.pathname);toast('가족 등록이 끝났어요');route();
+      inviting=false;entered=true;history.replaceState(null,'',location.pathname+location.search);toast('가족 등록이 끝났어요');route();
     }catch(e){inviting=false;console.error(e);msg(typeof e==='string'?e:'처리하지 못했어요. 잠시 뒤 다시 해 주세요.');$('#vGo').disabled=false}
   }
   draw();
@@ -1266,7 +1275,7 @@ function vReport(){
   <div class="note">숫자를 누르면 해당 원생 명단을 확인할 수 있어요. 유치부는 키·몸무게만 측정해요.</div>
   <div class="note" style="margin-top:0">기록이 있는 ${pending.length}명의 리포트를 만들어 올려요. 학부모는 사이트 주소에서 아이 이름·번호·비밀번호로 자기 아이 것만 볼 수 있어요.</div>
   <button class="btn full" id="pub" style="margin-top:10px" ${busy||!pending.length?'disabled':''}>${busy?'올리는 중…':`${pending.length}명 리포트 올리기`}</button>
-  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button>${S.owner?'<button type="button" class="btn ghost full" id="masterReports" style="margin-top:8px">🔐 큰사범님 전용 · 전체 학부모 리포트</button>':''}</div>
+  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button>${S.owner?'<button type="button" class="btn ghost full" id="masterReports" style="margin-top:8px">🔐 큰사범님 전용 · 전체 학부모 리포트</button><button type="button" class="btn full" id="parentTest" style="margin-top:8px">🧪 학부모 테스트 모드</button>':''}</div>
   <div id="reportMatches" class="note" style="margin:0 0 8px">${pending.filter(s=>reportMatch(s,q)).length}명 표시 · 검색은 목록에만 적용</div>
   ${pending.map(s=>{const rs=recsOf(s.id);return`<div class="card" data-report-student="${esc(s.id)}" ${reportMatch(s,q)?'':'hidden'}><div class="row"><div class="av">${esc(given(s.name))}</div><div class="grow"><div class="name">${esc(s.name)}</div><div class="meta">${esc(phonesOf(s).join(' · ')||'⚠️ 번호 없음 — 학부모가 볼 수 없어요')} · ${s.publishedAt?'올림 '+esc(s.publishedAt.slice(5,10)):'아직 안 올림'}</div></div></div>
    <div class="fb meta" style="margin-top:8px">${esc(feedback(s,rs))}</div>
@@ -2134,6 +2143,7 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='reportCamera')return reportPhotoSheet(storyRecipients(),'전체 수업');
   if(t.dataset.photo)return reportPhotoSheet(t.dataset.photo);
   if(t.dataset.rgroup)return reportGroupSheet(t.dataset.rgroup);
+  if(t.id==='parentTest'){if(masterAllowed())location.assign(location.pathname+'?parent-test=1');return}
   if(t.id==='masterReports')return openMasterReports();
   if(t.id==='pub')return publish();
   if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n유치부는 성장기록(키·몸무게)만 측정하며 체력 측정은 진행하지 않습니다.\n\n처음 오시면 "처음 왔어요"를 눌러 가입 신청을 해 주세요. 도장에서 확인한 뒤 열립니다.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
