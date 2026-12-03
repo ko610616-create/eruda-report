@@ -1956,16 +1956,20 @@ const ST_LABEL={pending:'승인 대기',held:'보류',approved:'승인',rejected
 let stopParents=[];
 function watchParents(){
   stopParents.forEach(f=>f());let first=true;
+  const uid=S.user.uid;S.parentCoverageReady={guardians:false,grants:false};S.parentCoverageError='';S.guardians=[];S.grants=[];S.invites=[];
+  const current=()=>S.owner&&S.user?.uid===uid&&auth.currentUser?.uid===uid;
+  const failure=kind=>e=>{if(!current())return;S.parentCoverageReady[kind]=false;S.parentCoverageError='가입 현황 조회 실패';console.error(e);if(S.tab==='parents')drawParents()};
   const rows=snap=>snap.docs.map(d=>({id:d.id,...d.data()}));
   let seen='';
   const redraw=()=>{if(!isAdminPage())return;parentBadge();
-    const now=JSON.stringify([(S.guardians||[]).map(({lastLogin,...g})=>g),S.grants,S.invites]);if(now===seen)return;seen=now;
+    const now=JSON.stringify([S.parentCoverageReady,S.parentCoverageError,(S.guardians||[]).map(({lastLogin,...g})=>g),S.grants,S.invites]);if(now===seen)return;seen=now;
     if(S.tab==='parents'&&!document.querySelector('.sheet-bg'))drawParents()};
   stopParents=[
-    F.onSnapshot(F.collection(db,'guardians'),snap=>{const before=pendingNew().length;S.guardians=rows(snap);
-      if(!first&&pendingNew().length>before)toast('👪 새 학부모 가입 신청이 왔어요');first=false;redraw()},e=>console.error(e)),
-    F.onSnapshot(F.collection(db,'grants'),snap=>{S.grants=rows(snap);redraw()},e=>console.error(e)),
-    F.onSnapshot(F.collection(db,'invites'),snap=>{S.invites=rows(snap);redraw()},e=>console.error(e))];
+    F.onSnapshot(F.collection(db,'guardians'),{includeMetadataChanges:true},snap=>{if(!current())return;const before=pendingNew().length;S.guardians=rows(snap);S.parentCoverageReady.guardians=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+      if(S.parentCoverageReady.guardians&&S.parentCoverageReady.grants)S.parentCoverageError='';
+      if(!first&&pendingNew().length>before)toast('👪 새 학부모 가입 신청이 왔어요');first=false;redraw()},failure('guardians')),
+    F.onSnapshot(F.collection(db,'grants'),{includeMetadataChanges:true},snap=>{if(!current())return;S.grants=rows(snap);S.parentCoverageReady.grants=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;if(S.parentCoverageReady.guardians&&S.parentCoverageReady.grants)S.parentCoverageError='';redraw()},failure('grants')),
+    F.onSnapshot(F.collection(db,'invites'),snap=>{if(!current())return;S.invites=rows(snap);redraw()},e=>console.error(e))];
 }
 const pendingNew=()=>(S.guardians||[]).filter(g=>g.status==='pending'&&g.via==='signup');
 const pendingAll=()=>(S.guardians||[]).filter(g=>g.status==='pending');
@@ -2023,17 +2027,37 @@ function studentGuardians(keysByStudent){
         return`<div style="margin-top:6px">${ok?'🟢':'⚪'} ${esc(g.name||'기존 계정')} ${g.relation?`(${esc(g.relation)})`:''} · ${ST_LABEL[g.status]||''}${g.via==='invite'?' · 가족 초대':''} · 접근 ${ok?'가능':g.via==='legacy'&&g.status==='pending'?'기존 방식만':'불가'}<br><span class="meta">등록 ${when(g.createdAt)} · 최근 접속 ${when(g.lastLogin)}</span></div>`}).join('')||'<div class="meta" style="margin-top:6px">확인된 가입 계정이 없어요.</div>'}
       ${waiting.map(v=>`<div class="meta">✉️ 미사용 초대: ${esc(v.name)} (${esc(v.relation)}) <button class="btn ghost sm" data-ivx="${esc(v.id)}">초대 취소</button></div>`).join('')}</div>`}).join('')||'<div class="card empty">찾는 원생이 없어요.</div>';
 }
-const P_FILTERS=[['wait','승인 대기'],['ok','승인됨'],['off','보류·거절·취소'],['kid','원생별']];
-function vParents(){return`<div class="card"><h2>👪 학부모 관리</h2>
+function parentCoverage(){
+  if(!S.owner||!S.parentCoverageReady?.guardians||!S.parentCoverageReady?.grants)return null;
+  const guardians=new Map((S.guardians||[]).map(g=>[g.id,g])),grants=new Map((S.grants||[]).map(g=>[g.id,g])),students=new Set(S.students.map(s=>s.id));
+  const approved=uid=>guardians.get(uid)?.status==='approved';
+  const active=g=>g?.status==='approved'&&(g.sponsor===''||approved(g.sponsor));
+  const connected=new Set(),accounts=new Set();
+  for(const gr of grants.values()){
+    if(!students.has(gr.sid)||gr.id!==gr.uid+'_'+gr.sid||!active(guardians.get(gr.uid)))continue;
+    if(gr.from!==''&&!(approved(gr.from)&&grants.has(gr.from+'_'+gr.sid)))continue;
+    connected.add(gr.sid);accounts.add(gr.uid);
+  }
+  return {connected,accounts,missing:sorted().filter(s=>!connected.has(s.id)),total:students.size,approved:[...guardians.values()].filter(g=>g.status==='approved').length,pending:[...guardians.values()].filter(g=>g.status==='pending').length};
+}
+function parentCoverageHtml(c){
+  if(!c)return '<div class="note">'+esc(S.parentCoverageError||'서버 가입 현황을 확인 중이에요.')+'</div>';
+  const pct=c.total?Math.round(c.connected.size/c.total*100):0;
+  return `<div style="padding:12px;background:var(--pri-soft);border-radius:14px;margin-bottom:12px"><div class="meta">원생별 승인 연결률</div><div style="font-size:1.8rem;font-weight:800;color:var(--pri)">${pct}% <span style="font-size:.95rem;color:var(--ink)">${c.connected.size} / ${c.total}명</span></div><div role="progressbar" aria-label="원생별 승인 연결률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0"><div style="width:${pct}%;height:100%;background:var(--pri)"></div></div><div class="row"><b class="grow">미연결 원생 ${c.missing.length}명</b><button class="btn ghost sm" data-pf="missing">명단 보기</button></div><div class="meta" style="margin-top:8px">승인 계정 ${c.approved}개 · 실제 연결 계정 ${c.accounts.size}개 · 승인 대기 ${c.pending}개</div><div class="meta">형제·가족 중복 제외한 원생 기준. 기존 방식만 사용하는 계정은 승인 연결에 포함하지 않아요.</div></div>`;
+}
+const P_FILTERS=[['wait','승인 대기'],['ok','승인됨'],['off','보류·거절·취소'],['kid','원생별'],['missing','미연결 원생']];
+function vParents(){return`<div class="card"><h2>👪 학부모 관리</h2><div id="parentCoverage">${parentCoverageHtml(parentCoverage())}</div>
   <div class="note" style="margin-top:0">정보가 일치해도 자동 승인하지 않아요. 실제 보호자인지 확인하고 승인해 주세요. 휴대폰 번호는 문자 본인인증을 거친 것이 아니에요.</div>
   <div class="chips" style="flex-wrap:wrap">${P_FILTERS.map(([k,n])=>`<button type="button" class="chip ${(S.pf||'wait')===k?'on':''}" data-pf="${k}">${n}</button>`).join('')}</div>
   <input type="search" id="pSearch" placeholder="이름 검색" aria-label="이름 검색" value="${esc(S.pq||'')}">
   <datalist id="pKids">${S.students.map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist></div><div id="pList"><div class="empty">불러오는 중…</div></div>`}
 async function drawParents(){
   const box=$('#pList');if(!box||S.tab!=='parents')return;
-  const keys=await keyMap();
-  if($('#pList')!==box)return;
+  const c=parentCoverage();const coverage=$('#parentCoverage');if(coverage)coverage.innerHTML=parentCoverageHtml(c);
   const f=S.pf||'wait';
+  if(f==='missing'){const q=normName(S.pq||'');box.innerHTML=!c?'<div class="card empty">서버 확인 후 명단이 표시돼요.</div>':c.missing.filter(x=>!q||normName(x.name).includes(q)).map(x=>`<div class="card"><b>${esc(x.name)}</b> <span class="meta">${esc(x.cls||'')}</span></div>`).join('')||'<div class="card empty">해당 원생이 없어요.</div>';return}
+  const keys=await keyMap();
+  if($('#pList')!==box||(S.pf||'wait')!==f)return;
   if(f==='kid'){const by=new Map();for(const[k,v]of keys){if(!by.has(v.s.id))by.set(v.s.id,[]);by.get(v.s.id).push(k)}box.innerHTML=studentGuardians(by)}
   else{
     const q=normName(S.pq||'');
