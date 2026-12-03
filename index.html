@@ -552,7 +552,7 @@ const playsOf=k=>{const l=EX[k],p=(MON%3)*2;return[l[p],l[p+1]]};
 // 운동 미션 종목: 2회차부터는 덜 늘어난 종목(맞춤), 첫 측정은 잰 종목, 기록이 없으면 기본(멀리뛰기·모아뛰기)
 function missionItems(recs){
   const weak=weakItems(recs);if(weak.length)return{keys:weak,custom:true};
-  const f=[...recs].reverse().find(hasFit),measured=f?FK.filter(k=>hv(f,k)):[];
+  const measured=FK.filter(k=>recs.some(r=>hv(r,k)));
   const keys=measured.includes('jump')?['jump',...measured.filter(k=>k!=='jump')]:measured;
   return{keys:(keys.length?keys:['jump','moa']).slice(0,2),custom:false}}
 function exHtml(r,mi){
@@ -563,7 +563,7 @@ function exHtml(r,mi){
   <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${link}" target="_blank" rel="noopener">${young?'유아':'어린이'} 운동 (국민체력100)</a><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${NFA.movie}" target="_blank" rel="noopener">공식 운동 영상</a></div>
   <div class="note" style="word-break:keep-all">놀이는 달마다 새로 바뀌어요.<br>집 안 놀이는 뛰지 않는 것으로 골랐어요(층간소음).<br>매트 위에서 하면 더 안전해요.<br>횟수는 예시예요. 아이가 힘들어하면 줄이고,<br>아프면 쉬어 주세요.<br>질병관리청은 어린이에게 <span style="white-space:nowrap">하루 60분 이상</span><br>몸을 움직이길 권해요. 태권도 수련과 바깥 놀이도 포함돼요.<br>운동 영상: 국민체육진흥공단 국민체력100</div></div>`}
 function trend(recs,key,color,label){
-  const rs=recs.filter(r=>has(r,key));if(rs.length<2)return`<div class="note">${label} 기록이 2번 이상 쌓이면 그래프가 보여요.</div>`;
+  const rs=recs.filter(r=>hv(r,key));if(!rs.length)return`<div class="note">${label} 미측정</div>`;if(rs.length===1)return`<div class="note">현재 ${label} <b>${esc(rs[0][key])}${key==="h"?"cm":"kg"}</b><br>다음 측정부터 변화 그래프가 보여요.</div>`;
   const vals=rs.map(r=>+r[key]);let mn=Math.min(...vals),mx=Math.max(...vals);const pd=Math.max(1,(mx-mn)*.3);mn=Math.floor(mn-pd);mx=Math.ceil(mx+pd);
   const W=320,H=150,P=30,xs=rs.map((_,i)=>P+i*(W-2*P)/(rs.length-1)),ys=vals.map(v=>H-P-(v-mn)/(mx-mn)*(H-2*P));
   let g=`<svg viewBox="0 0 ${W} ${H}">`;[mn,(mn+mx)/2,mx].forEach(v=>{const y=H-P-(v-mn)/(mx-mn)*(H-2*P);g+=`<line x1="${P}" x2="${W-P}" y1="${y}" y2="${y}" stroke="#e3e8f2"/><text x="2" y="${y+4}" font-size="9" fill="#6b7590">${Math.round(v)}</text>`});
@@ -593,11 +593,10 @@ function peerHtml(r,b){
 
 // ---------- feedback (규칙 기반, 무료) ----------
 function weakItems(recs){
-  const f=[...recs].reverse().find(hasFit);if(!f)return[];
-  const ds=FK.filter(k=>hv(f,k)).map(k=>({k,d:fitDiff(recs,k)})).filter(x=>x.d);
+  const ds=FK.map(k=>({k,d:fitDiff(recs,k),v:[...recs].reverse().find(r=>hv(r,k))})).filter(x=>x.d);
   if(!ds.length)return[];
   const notUp=ds.filter(x=>x.d.better<=0).map(x=>x.k);
-  return(notUp.length?notUp:[ds.sort((a,b)=>a.d.better/(+f[a.k])-b.d.better/(+f[b.k]))[0].k]).slice(0,2)}
+  return(notUp.length?notUp:[ds.sort((a,b)=>a.d.better/(+a.v[a.k])-b.d.better/(+b.v[b.k]))[0].k]).slice(0,2)}
 // 피드백은 잘한 점과 다음 목표만 말해요 (부정적인 표현 쓰지 않기)
 function feedback(st,recs){
   const nm=withI(given(st.name));
@@ -611,7 +610,7 @@ function feedback(st,recs){
     L.push(s+(d>0?`으로 지난 측정보다 키가 ${d}cm 자랐어요. 🌱`:'으로 기록했어요. 다음 측정도 함께 지켜봐요.'))}
   const f=[...recs].reverse().find(hasFit);
   if(f){
-    const ds=FK.filter(k=>hv(f,k)).map(k=>({k,d:fitDiff(recs,k)})).filter(x=>x.d);
+    const ds=FK.map(k=>({k,d:fitDiff(recs,k)})).filter(x=>x.d);
     const up=ds.filter(x=>x.d.better>0);
     if(!ds.length)L.push('이번에 체력 측정을 했어요. 지금 기록이 멋진 출발점이에요.');
     else if(up.length)L.push(`지난 측정보다 ${up.map(x=>x.k==='run'?`10m 달리기 ${x.d.txt} 단축`:`${FI[x.k].l} +${x.d.txt}`).join(', ')}! 꾸준히 늘고 있어요. 👍`);
@@ -918,21 +917,22 @@ function inviteScreen(token){
 function reportHtml(r,stories){
   const recs=parentRecs(r.records||[]);
   const body=recs.filter(x=>has(x,'h')||has(x,'w')),b=body[body.length-1],p=body[body.length-2];
-  const f=[...recs].reverse().find(hasFit);
+  const latest=k=>[...recs].reverse().find(x=>hv(x,k));
   const d=(a,c,u)=>p&&has(b,c)&&has(p,c)?`<span class="meta">(${b[c]-p[c]>=0?'+':''}${Math.round((b[c]-p[c])*10)/10}${u})</span>`:'';
   const mi=missionItems(recs);
-  const fitRows=f?FIT.filter(x=>hv(f,x.k)).map(x=>{const df=fitDiff(recs,x.k);
+  const fitLabel=x=>x.k==='moa'||x.k==='alt'?'줄넘기 '+x.l:x.l;
+  const fitRows=FIT.map(x=>{const f=latest(x.k);if(!f)return `<div class="fitrow"><div class="grow"><b>${fitLabel(x)}</b></div><span class="meta">미측정</span></div>`;const df=fitDiff(recs,x.k);
     const ch=!df?'<span class="meta">첫 측정</span>':df.better>0?`<span class="up">▲ ${x.low?df.txt+' 빨라짐':df.txt}</span>`:df.raw===0?'<span class="meta">지난번과 같아요</span>':`<span class="meta">지난번 ${fmt(x.k,+f[x.k]-df.raw)}${x.u}</span>`;
-    return`<div class="fitrow"><div class="grow"><b>${x.l}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join(''):'';
+    return`<div class="fitrow"><div class="grow"><b>${fitLabel(x)}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join('');
   return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p>${r.belt?beltSvg(r.belt,84):''}</div>
   ${b?`<div class="stats"><div class="stat"><b>${b.h??'-'}</b><span>키 cm ${d(b,'h','cm')}</span></div><div class="stat"><b>${b.w??'-'}</b><span>몸무게 kg ${d(b,'w','kg')}</span></div><div class="stat"><b>${bmi(b)??'-'}</b><span>BMI</span></div></div>`:''}
   ${b?peerHtml(r,b):''}
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(recs.length?feedback({name:r.name,commentBy:r.commentBy,comment:r.comment??String(r.feedback||'').split('사범님 한마디: ')[1]},recs):r.feedback||'')}</div></div>
   ${reportStoriesHtml(stories,'수련 사진')}
-  ${f?`<div class="card"><h2>💪 체력 측정 <span class="meta">${esc(f.date)}</span></h2>${fitRows}</div>`:''}
+  <div class="card"><h2>💪 체력 측정</h2>${fitRows}</div>
   ${exHtml(r,mi)}
   ${body.length?`<div class="card"><h2>📏 키 변화 (cm)</h2>${trend(recs,'h','#A01E2C','키')}<h2 style="margin-top:14px">⚖️ 몸무게 변화 (kg)</h2>${trend(recs,'w','#8C6A6F','몸무게')}</div>`:''}
-  ${recs.length?`<div class="card"><h2>📋 측정 기록</h2><table><tr><th>날짜</th><th>키</th><th>몸무게</th><th>멀리뛰기</th></tr>${[...recs].reverse().map(x=>`<tr><td>${esc(x.date)}</td><td>${x.h??'-'}</td><td>${x.w??'-'}</td><td>${hv(x,'jump')?x.jump+'cm':'-'}</td></tr>`).join('')}</table></div>`:''}
+  <div class="card"><h2>📋 종합 측정 결과</h2>${[{k:"h",l:"키",u:"cm"},{k:"w",l:"몸무게",u:"kg"},...FIT].map(x=>{const v=latest(x.k);return `<div class="fitrow"><div class="grow"><b>${fitLabel(x)}</b></div>${v?`<b>${FI[x.k]?fmt(x.k,v[x.k]):esc(v[x.k])} <span class="meta">${x.u}</span></b>`:'<span class="meta">미측정</span>'}</div>`}).join("")}</div>
   <div class="note" style="text-align:center">이 리포트는 도장에서 잰 기록을 바탕으로 한 참고 자료이며 의학적 진단이 아니에요.<br>성장이 걱정되시면 소아청소년과 상담을 권해요.<br>문의 <span class="tel">${esc(DOJO.tel)}</span></div>`}
 
 // =====================================================================
