@@ -6,7 +6,7 @@ import {readFile,writeFile,rename,mkdir,open,unlink} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {recipients,shouldReserve} from './logic.mjs';
+import {recipients,shouldReserve,BROADCAST_MESSAGES} from './logic.mjs';
 const owner=process.env.ERUDA_OWNER_UID;
 if(!owner||!process.env.GOOGLE_APPLICATION_CREDENTIALS||!process.env.ERUDA_PUSH_STATE_DIR)throw Error('Missing private configuration');
 const dir=resolve(process.env.ERUDA_PUSH_STATE_DIR);
@@ -24,16 +24,16 @@ await saveCursor();
 const maps=snap=>new Map(snap.docs.map(d=>[d.id,d.data()]));
 async function collect(now){
  const lower=new Date(Math.max(cursor-10000,now-expiry)).toISOString(),upper=new Date(now).toISOString();
- const query=async(kind,field,fields)=>{
-   const snap=await db.collection(kind).where(field,'>',lower).where(field,'<=',upper).select(...fields).get();
+ const query=async(kind,field,fields,timestamp=false)=>{
+   const snap=await db.collection(kind).where(field,'>',timestamp?new Date(lower):lower).where(field,'<=',timestamp?new Date(upper):upper).select(...fields).get();
    return snap.docs.map(d=>({kind,id:d.id,data:d.data()}));
  };
- return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name']),query('guardians','createdAt',['createdAt'])])).flat();
+ return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name']),query('guardians','createdAt',['createdAt']),query('pushBroadcasts','createdAt',['ownerUid','preset'],true)])).flat();
 }
 async function reserve(uid,kind,ids){
  const list=ids.slice(0,100);
  return db.runTransaction(async tx=>{
-   const refs=list.map(id=>kind==='parent'?db.doc('pushSent/'+uid+'/months/'+id):db.doc('pushSent/'+uid+'/notices/'+createHash('sha256').update(kind==='signup'?'signup:'+id:id).digest('hex')));
+   const refs=list.map(id=>kind==='parent'?db.doc('pushSent/'+uid+'/months/'+id):db.doc('pushSent/'+uid+'/notices/'+createHash('sha256').update(kind==='signup'?'signup:'+id:kind==='broadcast'?'broadcast:'+id:id).digest('hex')));
    const readRefs=kind==='parent'?list.map(id=>db.doc('pushReads/'+uid+'/months/'+id)):[];
    const sent=await tx.getAll(...refs),read=readRefs.length?await tx.getAll(...readRefs):[];
    const selected=[];
@@ -51,6 +51,7 @@ async function dispatch(now){
  const events=await collect(now);if(!events.length)return;
  const [g,gr,s]=await Promise.all(['guardians','grants','staff'].map(c=>db.collection(c).get()));
  const targets=recipients(events,maps(g),gr.docs.map(d=>d.data()),maps(s),owner);
+ const broadcasts=new Map(events.filter(e=>e.kind==='pushBroadcasts').map(e=>[e.id,e.data.preset]));
  for(const t of targets){
    let account;
    try{account=await auth.getUser(t.uid)}catch(e){if(e.code==='auth/user-not-found')continue;throw e}
@@ -60,12 +61,15 @@ async function dispatch(now){
    if(!device)continue;
    // One account, one notification per measurement month, even across multiple devices.
    // Reserve before sending: ambiguous network errors are not retried (avoid duplicate alerts).
-   for(let offset=0;offset<t.ids.length;offset+=100){
-     const reserved=await reserve(t.uid,t.kind,t.ids.slice(offset,offset+100));if(!reserved.length)continue;
+   const size=t.kind==='broadcast'?1:100;
+   for(let offset=0;offset<t.ids.length;offset+=size){
+     const reserved=await reserve(t.uid,t.kind,t.ids.slice(offset,offset+size));if(!reserved.length)continue;
      let status='skipped_read';
      try{
        if(t.kind!=='parent'||await stillUnread(t.uid,reserved)){
-         await fcm.send({token:device.data().token,data:{kind:t.kind},webpush:{headers:{TTL:'300',Urgency:'normal'}}});
+         const preset=t.kind==='broadcast'?broadcasts.get(reserved[0].id):null;
+         if(t.kind==='broadcast'&&!Object.hasOwn(BROADCAST_MESSAGES,preset))throw Error('Invalid broadcast preset');
+         await fcm.send({token:device.data().token,data:{kind:t.kind,...(preset?{preset,eventId:reserved[0].id}:{})},webpush:{headers:{TTL:'300',Urgency:'normal'}}});
          status='accepted';
        }
      }catch(e){
