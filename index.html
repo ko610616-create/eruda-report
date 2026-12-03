@@ -649,7 +649,7 @@ if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.a
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeLoadState='idle';noticeLoadError='';S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -2110,32 +2110,50 @@ function noticeSheet(name,sid,asPage,demo=null){
     try{const batch=F.writeBatch(db);
       days.forEach(d=>batch.set(F.doc(db,'notices',uid()),{key,...(demo?(demo.realSid?{sid:demo.realSid}:{}):(sid?{sid}:{})),name:String(demo?'[테스트] '+name:name||'').slice(0,20),type,date:d,memo,createdAt:now,checked:false}));
       await limit(batch.commit(),15000);
-      bg.remove();toast(demo?'테스트 알림을 관리자에게 보냈어요':'사범님께 보냈어요')}
+      if(asPage&&bg.isConnected){bg.querySelector('#ntMemo').value='';e.target.disabled=false;await myNotices(key,bg.querySelector('#ntMine'))}
+      else bg.remove();
+      toast(demo?'테스트 알림을 관리자에게 보냈어요':'사범님께 보냈어요')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
 // 학부모: 내가 보낸 알림과 확인한 지도진 (보안규칙에서 자기 key 알림 읽기 허용 필요)
 async function myNotices(key,box){
+  if(!box?.isConnected)return;box.innerHTML='<h3>보낸 알림</h3><div class="note">불러오는 중…</div>';
   try{const l=(await limit(F.getDocs(F.query(F.collection(db,'notices'),F.where('key','==',key))),15000)).docs.map(d=>d.data())
       .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,10);
-    if(!l.length||!box.isConnected)return;
+    if(!box.isConnected)return;if(!l.length){box.innerHTML='<h3>보낸 알림</h3><div class="note">아직 보낸 알림이 없어요.</div>';return}
     const who=n=>{n=n==='관장님'?'큰사범님':staffDisplay(n);return /사범|관장|실장/.test(n)?n:n+' 사범님'};
     box.innerHTML='<h3>보낸 알림</h3>'+l.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];
       return`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${esc(+n.date.slice(5,7)+'/'+ +n.date.slice(8,10))} · ${esc(n.name)} · ${esc(n.type)}</b></div>${n.memo?`<div class="meta">${esc(n.memo)}</div>`:''}
         <div style="margin-top:4px;font-size:.9rem">${names.length?`<b style="color:#c9a7ff">${esc(names.join(', '))}이 확인했어요 💜</b>`:'<span class="meta">아직 확인 전이에요</span>'}</div></div>`}).join('')}
-  catch(e){console.warn('보낸 알림을 못 불러옴',e)}}
-let stopNotices;
-function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
-  if(stopNotices)return;let first=true;
+  catch(e){console.warn('보낸 알림을 못 불러옴',e);if(box.isConnected){box.innerHTML='<h3>보낸 알림</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';box.querySelector('[data-reload-notices]').onclick=()=>myNotices(key,box)}}}
+let stopNotices,noticeWatchUid=null,noticeLoadState='idle',noticeLoadError='';
+function watchNotices(){
+  if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  const uid=S.user.uid;if(stopNotices&&noticeWatchUid===uid)return;
+  if(stopNotices){stopNotices();stopNotices=undefined}
+  noticeWatchUid=uid;noticeLoadState='loading';noticeLoadError='';let first=true;
   stopNotices=F.onSnapshot(F.collection(db,'notices'),snap=>{
-    const before=(S.notices||[]).length;S.notices=snap.docs.map(d=>({id:d.id,...d.data()}));
-    if(!first&&S.notices.length>before)toast('📩 새 알림이 왔어요');first=false;
-    if(!isAdminPage())return;if(S.tab==='notices'&&!document.querySelector('.sheet-bg'))renderAdmin();else noticeBadge()},e=>console.error(e))}
+    if(S.user?.uid!==uid||noticeWatchUid!==uid)return;
+    const before=new Set((S.notices||[]).map(n=>n.id));S.notices=snap.docs.map(d=>({id:d.id,...d.data()}));
+    noticeLoadState='ready';noticeLoadError='';
+    if(!first&&S.notices.some(n=>!before.has(n.id)))toast('📩 새 알림이 왔어요');first=false;
+    if(!isAdminPage())return;if(S.tab==='notices'&&!document.querySelector('.sheet-bg'))renderAdmin();else noticeBadge();
+  },e=>{if(noticeWatchUid!==uid)return;console.error(e);stopNotices=undefined;noticeLoadState='error';noticeLoadError=why(e);if(isAdminPage()&&S.tab==='notices'&&!document.querySelector('.sheet-bg'))renderAdmin()})
+}
+async function reloadNotices(){
+  if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  const uid=S.user.uid;if(stopNotices){stopNotices();stopNotices=undefined}
+  noticeLoadState='loading';noticeLoadError='';renderAdmin();
+  try{const snap=await limit(F.getDocsFromServer(F.collection(db,'notices')),15000);if(S.user?.uid!==uid)return;S.notices=snap.docs.map(d=>({id:d.id,...d.data()}));noticeLoadState='ready';watchNotices()}
+  catch(e){if(S.user?.uid!==uid)return;console.error(e);noticeLoadState='error';noticeLoadError=why(e)}
+  if(isAdminPage()&&S.user?.uid===uid&&S.tab==='notices')renderAdmin()
+}
 // 확인은 사람마다 따로: 내가 누르기 전까지 내 화면에는 '새 알림'으로 남음
 const myId=()=>S.user?.uid||'me';
 const seenNotice=n=>!!(n.checkedBy||{})[myId()];
 const isOwnerNotice=n=>typeof n.key==='string'&&n.type==='기타'&&((n.key.startsWith('owner:')&&['원장님','큰사범님','상담실장님'].includes(n.name))||n.key.startsWith('staff-note:'));
 const noticeAuthor=n=>String(n.key||'').split(':').slice(1).join(':');
 const ownerNoticeUnread=n=>isOwnerNotice(n)&&noticeAuthor(n)!==myId()&&!seenNotice(n);
-const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):n.date===ymd(new Date())&&!seenNotice(n)).length;
+const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):!seenNotice(n)).length;
 const canWriteNotice=()=>isAdminPage()&&loaded&&!!S.user&&auth.currentUser?.uid===S.user.uid&&(S.owner===true||S.canNoticeWrite===true);
 async function verifyNoticeWriter(uid){
   if(!canWriteNotice()||S.user.uid!==uid)return null;
@@ -2270,17 +2288,18 @@ function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
 const dayLabel=d=>`${+d.slice(5,7)}월 ${+d.slice(8,10)}일 (${'일월화수목금토'[new Date(d+'T00:00:00').getDay()]})`;
 function vNotices(){ // 그날의 일정: 오늘 / 내일 이후. 지난 날은 화면에서 사라짐
-  const today=ymd(new Date()),all=(S.notices||[]).filter(n=>!isOwnerNotice(n)&&n.date>=today);
+  const today=ymd(new Date()),all=(S.notices||[]).filter(n=>!isOwnerNotice(n)&&typeof n.date==='string');
   const sort=(a,b)=>String(a.date).localeCompare(b.date)||(seenNotice(a)?1:0)-(seenNotice(b)?1:0)||String(a.createdAt).localeCompare(b.createdAt);
-  const now=all.filter(n=>n.date===today).sort(sort),later=all.filter(n=>n.date>today).sort(sort);
+  const now=all.filter(n=>n.date===today).sort(sort),later=all.filter(n=>n.date>today).sort(sort),past=all.filter(n=>n.date<today&&!seenNotice(n)).sort(sort),history=all.filter(n=>n.date<today&&seenNotice(n)).sort((a,b)=>sort(b,a)).slice(0,30);
   const row=(x,showDate)=>{const who=Object.values(x.checkedBy||{}).map(n=>n==='관장님'?'큰사범님':staffDisplay(n));
     // 지도진 목록은 큰사범님 계정만 읽을 수 있어 미확인도 그 화면에만
     const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${[showDate?dayLabel(x.date):'',esc(x.memo||'')].filter(Boolean).join(' · ')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`};
   const sum=NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]).filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
-  return`${ownerNoticesHtml()}<div class="card" ${now.some(n=>!seenNotice(n))?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
+  return`<div class="card"><div class="row"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'실시간 연결':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div>${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</div>${ownerNoticesHtml()}${past.length?`<div class="card"><h2>지난 미확인 알림 ${past.length}건</h2>${past.map(x=>row(x,true)).join('')}</div>`:''}<div class="card" ${now.some(n=>!seenNotice(n))?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div>
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
-   <div class="note">날짜가 지난 학부모 알림은 화면에서 사라져요. 상담실장님 전달사항은 큰사범님이 삭제할 때까지 유지돼요. 휴대폰 알림은 울리지 않으니 수업 전에 확인해 주세요.</div>`}
+   ${history.length?`<details class="card"><summary>지난 확인 알림 (${history.length}건)</summary>${history.map(x=>row(x,true)).join('')}</details>`:''}<div class="note">미확인 학부모 알림은 날짜가 지나도 남아요. 확인한 지난 알림은 최근 30건을 표시합니다. 상담실장님 전달사항은 삭제할 때까지 유지돼요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  if(e.target.closest('#reloadNotices')){reloadNotices();return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
