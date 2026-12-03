@@ -638,7 +638,7 @@ $('#logout').onclick=()=>{stopParents.forEach(f=>f());stopParents=[];S.guardians
 const isAdminPage=()=>location.hash.startsWith('#admin');
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid)masterReportsUid=null;S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -1266,7 +1266,7 @@ function vReport(){
   <div class="note">숫자를 누르면 해당 원생 명단을 확인할 수 있어요. 유치부는 키·몸무게만 측정해요.</div>
   <div class="note" style="margin-top:0">기록이 있는 ${pending.length}명의 리포트를 만들어 올려요. 학부모는 사이트 주소에서 아이 이름·번호·비밀번호로 자기 아이 것만 볼 수 있어요.</div>
   <button class="btn full" id="pub" style="margin-top:10px" ${busy||!pending.length?'disabled':''}>${busy?'올리는 중…':`${pending.length}명 리포트 올리기`}</button>
-  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button></div>
+  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button>${S.owner?'<button type="button" class="btn ghost full" id="masterReports" style="margin-top:8px">🔐 큰사범님 전용 · 전체 학부모 리포트</button>':''}</div>
   <div id="reportMatches" class="note" style="margin:0 0 8px">${pending.filter(s=>reportMatch(s,q)).length}명 표시 · 검색은 목록에만 적용</div>
   ${pending.map(s=>{const rs=recsOf(s.id);return`<div class="card" data-report-student="${esc(s.id)}" ${reportMatch(s,q)?'':'hidden'}><div class="row"><div class="av">${esc(given(s.name))}</div><div class="grow"><div class="name">${esc(s.name)}</div><div class="meta">${esc(phonesOf(s).join(' · ')||'⚠️ 번호 없음 — 학부모가 볼 수 없어요')} · ${s.publishedAt?'올림 '+esc(s.publishedAt.slice(5,10)):'아직 안 올림'}</div></div></div>
    <div class="fb meta" style="margin-top:8px">${esc(feedback(s,rs))}</div>
@@ -1763,14 +1763,41 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-st]'
     await loadStaff();renderAdmin();toast(act==='on'?'승인했어요':act==='off'?'승인을 취소했어요':act==='home'?'바꿨어요. 그 지도진이 다시 접속하면 적용돼요':'삭제했어요')}
   catch(err){console.error(err);toast('처리하지 못했어요'+why(err));b.disabled=false}});
 
+// ---------- 큰사범님 전용 전체 학부모 리포트 (기존 Firebase 인증 유지) ----------
+let masterReportsUid=null;
+function masterAllowed(){return isAdminPage()&&loaded&&S.owner===true&&!!S.user&&auth.currentUser?.uid===S.user.uid}
+async function openMasterReports(){
+  if(!masterAllowed())return;
+  const uid=S.user.uid;
+  if(masterReportsUid===uid)return masterRoster();
+  const bg=sheet(`<h3>🔐 큰사범님 전용 확인</h3><div class="note">현재 로그인한 큰사범님 계정의 비밀번호를 한 번 더 입력해 주세요. 학부모 비밀번호는 필요하지 않아요.</div><label>큰사범님 비밀번호</label><input type="password" id="masterPw" autocomplete="current-password"><div class="note" role="status" id="masterMsg"></div><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-master-cancel>취소</button><button class="btn grow" data-master-confirm>확인</button></div>`);
+  const pw=bg.querySelector('#masterPw'),msg=bg.querySelector('#masterMsg'),go=bg.querySelector('[data-master-confirm]');
+  bg.querySelector('[data-master-cancel]').onclick=()=>bg.remove();
+  go.onclick=async()=>{if(!masterAllowed()||S.user.uid!==uid){bg.remove();return}if(!pw.value){msg.textContent='비밀번호를 입력해 주세요.';return}
+    go.disabled=true;const credential=A.EmailAuthProvider.credential(S.user.email,pw.value);pw.value='';
+    try{await A.reauthenticateWithCredential(auth.currentUser,credential);await F.getDocs(F.query(F.collection(db,'staff'),F.limit(1)));if(!masterAllowed()||S.user.uid!==uid||!bg.isConnected)return;masterReportsUid=uid;bg.remove();masterRoster()}
+    catch(e){msg.textContent='본인 확인에 실패했어요. 비밀번호 또는 계정 권한을 확인해 주세요.';go.disabled=false}};
+  pw.onkeydown=e=>{if(e.key==='Enter')go.click()};pw.focus();
+}
+function masterRoster(){
+  if(!masterAllowed()||masterReportsUid!==S.user.uid)return;
+  const bg=sheet(`<h3>전체 학부모 리포트</h3><div class="note">전체 원생 ${S.students.length}명 · 게시된 학부모 화면만 읽기 전용으로 확인해요.</div><input type="search" placeholder="아이 이름·보호자 번호 검색" aria-label="전체 원생 검색" data-master-search><div data-master-list style="max-height:55vh;overflow:auto;margin-top:8px"></div><button class="btn ghost full" style="margin-top:12px" data-master-close>닫기</button>`);
+  const input=bg.querySelector('[data-master-search]'),list=bg.querySelector('[data-master-list]');
+  const draw=()=>{if(!masterAllowed()||masterReportsUid!==S.user.uid){bg.remove();return}
+    const students=sorted().filter(s=>reportMatch(s,input.value));list.innerHTML=students.map(s=>`<button type="button" class="btn ghost full" style="text-align:left;margin-top:6px" data-master-child="${esc(s.id)}"><b>${esc(s.name)}</b> <span class="meta">${[s.cls,s.grade,s.publishedAt?'올림':'미게시'].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')||'<div class="empty">검색 결과가 없어요.</div>';
+    list.querySelectorAll('[data-master-child]').forEach(b=>b.onclick=()=>{if(!masterAllowed()||masterReportsUid!==S.user.uid)return;peekReport(b.dataset.masterChild,true)})};
+  input.oninput=draw;bg.querySelector('[data-master-close]').onclick=()=>bg.remove();draw();
+}
 // ---------- 사범님이 학부모 화면 확인 (로그아웃 없이, 실제 올라간 리포트를 읽어서 보여줌) ----------
-async function peekReport(sid){
-  const st=S.students.find(x=>x.id===sid);if(!st||!phonesOf(st).length)return;
+async function peekReport(sid,master=false){
+  if(master&&(!masterAllowed()||masterReportsUid!==S.user.uid))return;
+  const st=S.students.find(x=>x.id===sid);if(!st||(!master&&!phonesOf(st).length))return;
   const d=document.createElement('dialog');d.className='peek';d.setAttribute('aria-label','학부모 화면 확인');
   d.innerHTML=`<div class="peekbar"><b>${esc(st.name)} 학부모 화면</b><button class="btn ghost sm" data-close>닫기 ×</button></div><div class="body"><div class="empty">불러오는 중…</div></div>`;
   d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.appendChild(d);d.showModal();
   const box=d.querySelector('.body');
-  try{const snap=await F.getDoc(F.doc(db,'reports',(await keysOf(st))[0])),r=snap.exists()?snap.data():null;
+  try{const snap=master?await F.getDoc(F.doc(db,'kids',st.id)):await F.getDoc(F.doc(db,'reports',(await keysOf(st))[0])),r=snap.exists()?snap.data():null;
+    if(master&&(!masterAllowed()||masterReportsUid!==S.user.uid)){d.close();return}
     if(!r||!r.updatedAt){box.innerHTML='<div class="card empty">아직 올라온 리포트가 없어요. «리포트 올리기»를 눌러 주세요.</div>';return}
     const stories=reportStories(r).filter(x=>!x.audience);
     box.innerHTML=`<div class="banner">학부모는 <b>${esc(st.name)}</b> / <b>${esc(phonesOf(st).join(' 또는 '))}</b> 로 로그인해야 이 화면이 보여요.${r.sibs?.length?`<br>형제 페이지: ${esc(r.sibs.map(x=>x.name).join(', '))}`:''}</div>`+reportHtml(r,stories);
@@ -2107,6 +2134,7 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='reportCamera')return reportPhotoSheet(storyRecipients(),'전체 수업');
   if(t.dataset.photo)return reportPhotoSheet(t.dataset.photo);
   if(t.dataset.rgroup)return reportGroupSheet(t.dataset.rgroup);
+  if(t.id==='masterReports')return openMasterReports();
   if(t.id==='pub')return publish();
   if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n유치부는 성장기록(키·몸무게)만 측정하며 체력 측정은 진행하지 않습니다.\n\n처음 오시면 "처음 왔어요"를 눌러 가입 신청을 해 주세요. 도장에서 확인한 뒤 열립니다.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
     navigator.clipboard.writeText(txt).then(()=>toast('복사했어요. 에듀패밀리 공지에 붙여넣으세요')).catch(()=>{sheet(`<h3>공지 문구</h3><textarea style="min-height:220px">${esc(txt)}</textarea>`)});return}
