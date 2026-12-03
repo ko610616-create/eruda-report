@@ -1923,7 +1923,7 @@ function noticeSheet(name,sid,asPage){
   const key=sid?S.user.uid:S.user.email.split('@')[0];
   const bg=sheet(`<h3>📩 ${name?esc(name)+' · ':''}사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
    <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
-   <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
+   <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" style="min-height:180px;font-size:1.05rem" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
    ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
