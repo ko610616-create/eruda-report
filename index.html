@@ -2286,7 +2286,7 @@ async function verifyNoticeWriter(uid){
   return canWriteNotice()&&S.user.uid===uid?staffDisplay(v.name||'지도진').slice(0,20):null;
 }
 // Local, deterministic classification. No external AI API or new data access.
-const STAFF_NOTE_CATEGORIES=['결석','지각','조퇴','시간 변경','차량 변동','등·하원','상담·업무','기타'];
+const STAFF_NOTE_CATEGORIES=['결석','지각','조퇴','시간 변경','차량 변동','등·하원','상담·업무','지도진 공지','기타'];
 function staffNoteCategory(t){
   const tests=[['결석',/결석|못\s*(?:가|오|갑|옵|나오)|(?:수업|등원)\s*(?:쉬|불참)|쉬겠습니다|안\s*(?:갑니다|옵니다)/],['지각',/지각|늦게|늦을|늦겠/],['조퇴',/조퇴|일찍\s*(?:하원|귀가|가|나가)/],['시간 변경',/시간\s*(?:변경|변동|조정)|(?:수업|스케줄|일정|부)\s*(?:변경|변동|조정)|\d+\s*시부\s*(?:로|에\s*변경)|다른\s*(?:시간|부)/],['차량 변동',/차량|도보|걸어서|걸어\s*(?:등원|하원|가|오)|픽업|태워|데리러|직접\s*(?:등원|하원)/],['상담·업무',/상담|준비|확인\s*부탁|회의|업무|공지|전달\s*부탁|수업\s*전|청소|정리/]];
   const found=tests.filter(([,p])=>p.test(t)).map(([k])=>k);
@@ -2354,10 +2354,10 @@ function staffNoteLabelHtml(label){
   const belt=display===rank.label?rank.belt:BELT_ORDER.find(b=>b===display)||(/^\d품/.test(display)?'품띠':'');
   return '<span class="tag B">'+esc(show)+'</span>'+(display?'<span class="row" style="gap:4px">'+(belt?beltSvg(belt,36):'')+'<b>'+esc(display)+'</b></span>':'');
 }
-function ownerNoticeSheet(){
-  if(!canWriteNotice())return;
-  const uid=S.user.uid;
-  const bg=sheet(`<h3>💬 상담실장님 전달사항 작성</h3><div class="note">카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 띠·급수까지 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>자동 정리</button></div><div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
+function ownerNoticeSheet(mode='auto'){
+  if(!canWriteNotice()||mode==='general'&&!S.owner)return;
+  const uid=S.user.uid,general=mode==='general',writerTitle=S.owner?'큰사범님':staffDisplay(S.myName||'상담실장님');
+  const bg=sheet(`<h3>${general?'📢 큰사범님 공지 작성':'💬 '+esc(writerTitle)+' 전달사항 작성'}</h3><div class="note">${general?'전체 지도진에게 전달하는 공지예요. 원문 그대로 등록하며 지도진마다 개별 확인을 기록해요.':'카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 띠·급수까지 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.'}</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="${general?'예) 오늘 수업 후 지도진 회의 진행합니다.':'예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원'}" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>${general?'공지 확인':'자동 정리'}</button></div><div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
   const memo=bg.querySelector('#ownerMemo'),analyze=bg.querySelector('[data-owner-analyze]'),cancel=bg.querySelector('[data-owner-cancel]'),status=bg.querySelector('#ownerStatus'),preview=bg.querySelector('#ownerPreview');
   let sending=false,rows=[],source='';
   function sync(){preview.querySelectorAll('[data-note-row]').forEach(el=>{const r=rows[+el.dataset.noteRow];if(r){r.subject=el.querySelector('[data-subject]').value.trim();r.rank=staffNoteRank(r.subject,S.students||[]).label;r.category=el.querySelector('[data-category]').value.trim();r.text=el.querySelector('[data-body]').value}})}
@@ -2368,7 +2368,7 @@ function ownerNoticeSheet(){
   }
   function updateCounts(){sync();preview.querySelectorAll('[data-note-row]').forEach(el=>{const n=staffNoteMemo(rows[+el.dataset.noteRow]).length,box=el.querySelector('[data-size]');el.querySelector('[data-note-rank]').innerHTML=staffNoteRankHtml(rows[+el.dataset.noteRow].subject,S.students||[]);box.textContent=n+' / 200자'+(n>200?' · 내용을 줄이거나 나눠 주세요':'');box.style.color=n>200?'var(--bad)':''})}
   memo.oninput=()=>{bg.querySelector('#ownerMemoCount').textContent=memo.value.length+' / 3000';if(rows.length&&memo.value!==source){rows=[];preview.innerHTML='';status.textContent='원문을 수정했어요. 다시 자동 정리해 주세요.'}};
-  analyze.onclick=()=>{if(sending)return;source=memo.value;rows=classifyStaffNotes(source,S.students||[]);if(!rows.length){status.textContent='전달할 내용을 입력해 주세요.';draw();return}status.textContent=rows.length>40?'한 번에 40건까지 등록할 수 있어요. 일부를 제외하거나 나누어 등록해 주세요.':'정리만 완료됐어요. 아래 알림 등록 버튼을 눌러야 지도진에게 전달됩니다.';draw()};
+  analyze.onclick=()=>{if(sending)return;source=memo.value;rows=general?(source.trim()?[{subject:'',category:'지도진 공지',text:source.trim(),review:''}]:[]):classifyStaffNotes(source,S.students||[]);if(!rows.length){status.textContent='전달할 내용을 입력해 주세요.';draw();return}status.textContent=rows.length>40?'한 번에 40건까지 등록할 수 있어요. 일부를 제외하거나 나누어 등록해 주세요.':'정리만 완료됐어요. 아래 알림 등록 버튼을 눌러야 지도진에게 전달됩니다.';draw()};
   preview.addEventListener('input',updateCounts);
   cancel.onclick=()=>{if(!sending){bg.remove();if(isAdminPage()&&loaded)renderAdmin()}};
   bg.addEventListener('click',e=>{if(e.target===bg&&sending)e.stopImmediatePropagation()},true);
@@ -2414,7 +2414,7 @@ function ownerNoticesHtml(){
   const row=x=>{const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),count=who.length,check=own||mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
     return `<article class="item" style="display:block;padding:12px 0"><div class="row"><b class="grow">${esc(x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name))}</b><span class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</span></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(staffDisplay(s.name))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
-  return `${PUSH_ENABLED&&masterAllowed()?'<div class="card"><h2>📢 전체 학부모 공지</h2><button class="btn full" type="button" id="parentBroadcast">전체 학부모 푸시 보내기</button></div>':''}<div class="card"><h2>💬 상담실장님 전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 전달사항 작성</button>':''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
+  return `${PUSH_ENABLED&&masterAllowed()?'<div class="card"><h2>📢 전체 학부모 공지</h2><button class="btn full" type="button" id="parentBroadcast">전체 학부모 푸시 보내기</button></div>':''}<div class="card"><h2>💬 지도진 공지·전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?(S.owner?'<button type="button" class="btn full" id="ownerGeneralNotice" style="margin-bottom:8px">📢 큰사범님 공지 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>':'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 상담실장님 전달사항 작성</button>'):''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
 }
 function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
   b.querySelector('.badge')?.remove();const n=unseenCount();if(n)b.insertAdjacentHTML('beforeend',`<b class="badge" aria-label="안 본 알림 ${n}건">${n>99?'99+':n}</b>`)}
@@ -2433,6 +2433,7 @@ function vNotices(){ // 그날의 일정: 오늘 / 내일 이후. 지난 날은 
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
   if(e.target.closest('#parentBroadcast')){if(masterAllowed())openParentBroadcast();return}
   if(e.target.closest('#reloadNotices')){reloadNotices();return}
+  if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
