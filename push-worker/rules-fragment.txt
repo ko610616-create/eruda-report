@@ -1,0 +1,21 @@
+// Add INSIDE the existing match /databases/{database}/documents block.
+// Do not replace current rules. Audit broad recursive matches: overlapping allows are ORed.
+match /pushDevices/{uid}/devices/{deviceId} {
+  allow read, delete: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['token','updatedAt'])
+    && request.resource.data.token is string
+    && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+    && request.resource.data.updatedAt == request.time;
+}
+match /pushReads/{uid}/months/{month} {
+  allow read: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+    && request.resource.data.keys().hasOnly(['readAt'])
+    && request.resource.data.readAt == request.time;
+  allow delete: if false;
+}
+match /pushSent/{uid}/{path=**} {
+  allow read, write: if false;
+}
