@@ -345,6 +345,7 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .peekbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 0;background:var(--bg)}
 .belt{display:block;flex:none}
 .kid .belt{position:absolute;right:18px;bottom:18px;z-index:1;filter:drop-shadow(0 4px 8px #0008)}
+.kid-rank{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid #ffffff38;border-radius:14px;background:#ffffff12;flex-wrap:wrap}.kid .kid-rank .belt{position:static;flex:none}.kid-rank b{font-size:1.2rem;color:#fff}.kid-rank small{display:block;font-size:.72rem;opacity:.8}
 .installTop{position:sticky;top:64px;z-index:4;display:block;width:calc(100% - 28px);max-width:612px;margin:12px auto 0;padding:16px;border:0;border-radius:20px;font:inherit;font-weight:900;font-size:1.15rem;color:#2a1a04;background:linear-gradient(100deg,#f6d98a,#fff3c4,#f6d98a);box-shadow:0 8px 24px -8px #000,0 0 24px -8px #f6d98a;cursor:pointer}
 .pct{margin:2px 0 3px;font-size:.98rem}.pct b{color:#f6d98a}
 nav button{position:relative;min-width:0}
@@ -405,17 +406,17 @@ const LOGO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASEAAAC0BAMAAAAp74dsAA
 // 이루다 띠 순서 (큰사범님 확인): 흰띠(무급·입관 시) → 8급 → 1급 → 국기원 심사(품·단)
 const BELT_ORDER=['흰띠(무급)','노랑띠(8급)','보라띠(7급)','파랑띠(6급)','주황띠(5급)','초록띠(4급)','밤띠(3급)','줄빨간띠(2급)','빨간띠(1급)','품띠','검정띠'];
 const BELT_SHORT={'흰띠(무급)':'흰','노랑띠(8급)':'노랑','보라띠(7급)':'보라','파랑띠(6급)':'파랑','주황띠(5급)':'주황','초록띠(4급)':'초록','밤띠(3급)':'밤','줄빨간띠(2급)':'줄빨강','빨간띠(1급)':'빨강','품띠':'품','검정띠':'검정'};
-const BELT_COLOR={'흰띠(무급)':'#FFFFFF','노랑띠(8급)':'#F2C94C','보라띠(7급)':'#8E5BC8','파랑띠(6급)':'#2F6FD0','주황띠(5급)':'#F08A24','초록띠(4급)':'#3E9B4F','밤띠(3급)':'#7A4A2A','줄빨간띠(2급)':'linear-gradient(#C62828 0 38%,#141414 38% 62%,#C62828 62%)','빨간띠(1급)':'#C62828','품띠':'linear-gradient(90deg,#C62828 50%,#222 50%)','검정띠':'#222'};
-// 묶은 띠 모양 그림. 줄빨간띠는 가운데 검은 줄, 품띠는 위 빨강·아래 검정
+const BELT_COLOR={'흰띠(무급)':'#FFFFFF','노랑띠(8급)':'#F2C94C','보라띠(7급)':'#8E5BC8','파랑띠(6급)':'#2F6FD0','주황띠(5급)':'#F08A24','초록띠(4급)':'#3E9B4F','밤띠(3급)':'#7A4A2A','줄빨간띠(2급)':'linear-gradient(#C62828 0 38%,#141414 38% 62%,#C62828 62%)','빨간띠(1급)':'#C62828','품띠':'linear-gradient(#222 50%,#C62828 50%)','검정띠':'#222'};
+// 묶은 띠 모양 그림. 줄빨간띠는 가운데 검은 줄, 품띠는 위 검정·아래 빨강
 function beltSvg(name,w=56){
   if(!BELT_COLOR[name])name=BELT_ORDER.find(x=>x.startsWith(name+'('));
   if(!BELT_COLOR[name])return'';
   const stripe=name==='줄빨간띠(2급)',poom=name==='품띠';
-  const base=stripe||poom?'#C62828':name==='검정띠'?'#161616':BELT_COLOR[name];
+  const base=poom?'#161616':stripe?'#C62828':name==='검정띠'?'#161616':BELT_COLOR[name];
   const line=`stroke="${name==='검정띠'?'#f6d98a':'rgba(255,255,255,.45)'}" stroke-width="1" stroke-linejoin="round"`;
   const mid=stripe?'<path d="M3 16.5H61M30 20L21.5 37.5M34 20L42.5 37.5" stroke="#141414" stroke-width="3" fill="none"/>':
-    poom?'<path d="M3 16h58v5H3zM31 21L25 39L19 38zM33 21L45 38L39 39z" fill="#161616"/>':'';
-  return`<svg class="belt" width="${w}" height="${Math.round(w*42/64)}" viewBox="0 0 64 42" role="img" aria-label="${name}"><g fill="${base}" ${line}><rect x="2" y="11" width="60" height="11" rx="3"/><path d="M28 19L17 37L25 40L35 22z"/><path d="M36 19L47 37L39 40L29 22z"/></g>${mid}<rect x="25" y="8" width="14" height="16" rx="4" fill="${base}" ${line}/>${stripe?'<path d="M26 16H38" stroke="#141414" stroke-width="3"/>':poom?'<path d="M26 16h12v7H26z" fill="#161616"/>':''}<path d="M29 9L35 23" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/></svg>`}
+    poom?'<path d="M3 16h58v5H3zM31 21L25 39L19 38zM33 21L45 38L39 39z" fill="#C62828"/>':'';
+  return`<svg class="belt" width="${w}" height="${Math.round(w*42/64)}" viewBox="0 0 64 42" role="img" aria-label="${name}"><g fill="${base}" ${line}><rect x="2" y="11" width="60" height="11" rx="3"/><path d="M28 19L17 37L25 40L35 22z"/><path d="M36 19L47 37L39 40L29 22z"/></g>${mid}<rect x="25" y="8" width="14" height="16" rx="4" fill="${base}" ${line}/>${stripe?'<path d="M26 16H38" stroke="#141414" stroke-width="3"/>':poom?'<path d="M26 16h12v7H26z" fill="#C62828"/>':''}<path d="M29 9L35 23" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/></svg>`}
 const BELTS=['',...BELT_ORDER];
 const beltIdx=b=>BELT_ORDER.indexOf(b);
 const RED_IDX=BELT_ORDER.indexOf('빨간띠(1급)'); // 이 띠부터는 도장 승급 없음(국기원)
@@ -966,6 +967,8 @@ function inviteScreen(token){
   draw();
 }
 
+function reportRankFields(s){const belt=String(s.belt||'').trim();return {belt:BELT_ORDER.find(b=>b===belt||b.startsWith(belt+'('))||belt,poom:belt==='품띠'&&+s.poom>=1&&+s.poom<=4?+s.poom:0,pg:belt==='품띠'&&+s.poom>=1&&+s.poom<=4&&+s.pg>=1&&+s.pg<=12*+s.poom?+s.pg:0}}
+function reportRankLabel(s){const x=reportRankFields(s);return x.belt==='품띠'?(x.poom?x.poom+'품'+(x.pg?' '+x.pg+'급':' · 급수 미등록'):'품띠 · 품·급 미등록'):x.belt||'급수 미등록'}
 function reportHtml(r,stories){
   const recs=parentRecs(r.records||[]),preschool=isPreschool(r);
   const body=recs.filter(x=>has(x,'h')||has(x,'w')),b=body[body.length-1],p=body[body.length-2];
@@ -976,7 +979,7 @@ function reportHtml(r,stories){
   const fitRows=FIT.map(x=>{const f=latest(x.k);if(!f)return `<div class="fitrow"><div class="grow"><b>${fitLabel(x)}</b></div><span class="meta">미측정</span></div>`;const df=fitDiff(recs,x.k);
     const ch=!df?'<span class="meta">첫 측정</span>':df.better>0?`<span class="up">▲ ${x.low?df.txt+' 빨라짐':df.txt}</span>`:df.raw===0?'<span class="meta">지난번과 같아요</span>':`<span class="meta">지난번 ${fmt(x.k,+f[x.k]-df.raw)}${x.u}</span>`;
     return`<div class="fitrow"><div class="grow"><b>${fitLabel(x)}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join('');
-  return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,r.belt,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p>${r.belt?beltSvg(r.belt,84):''}</div>
+  return`<div class="kid"><div class="top"><span>GROWTH REPORT</span><span>${esc((r.updatedAt||'').slice(0,10).replace(/-/g,'.'))}</span></div><h2>${esc(r.name)}</h2><p>${[r.grade,age(r.birth)].filter(Boolean).map(esc).join(' · ')}</p><div class="kid-rank">${r.belt?beltSvg(reportRankFields(r).belt,76):''}<div><small>현재 띠 · 급수</small><b>${esc(reportRankLabel(r))}</b></div></div></div>
   ${b?`<div class="stats"><div class="stat"><b>${b.h??'-'}</b><span>키 cm ${d(b,'h','cm')}</span></div><div class="stat"><b>${b.w??'-'}</b><span>몸무게 kg ${d(b,'w','kg')}</span></div><div class="stat"><b>${bmi(b)??'-'}</b><span>BMI</span></div></div>`:''}
   ${b?peerHtml(r,b):''}
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(recs.length?feedback({name:r.name,grade:r.grade,birth:r.birth,commentBy:r.commentBy,comment:r.comment??String(r.feedback||'').split('사범님 한마디: ')[1]},recs):r.feedback||'')}</div></div>
@@ -1130,7 +1133,9 @@ function beltText(m){ // 주문할 것만: 이번 달 승급 처리한 띠 + 입
 }
 async function beltSave(list){ // list: [{id, data}]
   busy=true;try{for(let i=0;i<list.length;i+=400){const b=F.writeBatch(db);list.slice(i,i+400).forEach(({id,data})=>b.set(F.doc(db,'students',id),data));await b.commit()}
-    list.forEach(({id,data})=>{const i=S.students.findIndex(x=>x.id===id);if(i>=0)S.students[i]={id,...data}});return true}catch(e){console.error(e);toast('저장하지 못했어요');return false}finally{busy=false}}
+    const changed=list.filter(({id,data})=>{const old=S.students.find(x=>x.id===id);return old&&rankChanged(old,data)}).map(({id,data})=>({id,...data}));
+    list.forEach(({id,data})=>{const i=S.students.findIndex(x=>x.id===id);if(i>=0)S.students[i]={id,...data}});
+    if(changed.length){try{const result=await syncPublishedRanks(changed);if(result.failed)toast('승급은 저장됐어요. 리포트 급수 갱신 일부 실패 · 리포트 탭에서 다시 갱신해 주세요.')}catch(e){console.warn(e);toast('리포트 탭에서 띠·급수를 갱신해 주세요.')}}return true}catch(e){console.error(e);toast('저장하지 못했어요');return false}finally{busy=false}}
 const plain=x=>{const o={...x};delete o.id;return o};
 async function beltAction(kind){
   const m=beltMonth(),ids=[...S.bsel],list=[];let skip=0;
@@ -1308,7 +1313,7 @@ function vReport(){
   <div class="note">숫자를 누르면 해당 원생 명단을 확인할 수 있어요. 유치부는 키·몸무게만 측정해요.</div>
   <div class="note" style="margin-top:0">기록이 있는 ${pending.length}명의 리포트를 만들어 올려요. 학부모는 사이트 주소에서 아이 이름·번호·비밀번호로 자기 아이 것만 볼 수 있어요.</div>
   <button class="btn full" id="pub" style="margin-top:10px" ${busy||!pending.length?'disabled':''}>${busy?'올리는 중…':`${pending.length}명 리포트 올리기`}</button>
-  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button>${S.owner?'<button type="button" class="btn ghost full" id="masterReports" style="margin-top:8px">🔐 큰사범님 전용 · 전체 학부모 리포트</button><button type="button" class="btn full" id="parentTest" style="margin-top:8px">🧪 학부모 테스트 모드</button>':''}</div>
+  <button class="btn ghost full" id="copyNotice" style="margin-top:8px">학부모 공지 문구 복사</button><button type="button" class="btn ghost full" id="syncReportRanks" style="margin-top:8px" ${busy?'disabled':''}>🥋 기존 리포트 띠·급수만 갱신</button>${S.owner?'<button type="button" class="btn ghost full" id="masterReports" style="margin-top:8px">🔐 큰사범님 전용 · 전체 학부모 리포트</button><button type="button" class="btn full" id="parentTest" style="margin-top:8px">🧪 학부모 테스트 모드</button>':''}</div>
   <div id="reportMatches" class="note" style="margin:0 0 8px">${pending.filter(s=>reportMatch(s,q)).length}명 표시 · 검색은 목록에만 적용</div>
   ${pending.map(s=>{const rs=recsOf(s.id);return`<div class="card" data-report-student="${esc(s.id)}" ${reportMatch(s,q)?'':'hidden'}><div class="row"><div class="av">${esc(given(s.name))}</div><div class="grow"><div class="name">${esc(s.name)}</div><div class="meta">${esc(phonesOf(s).join(' · ')||'⚠️ 번호 없음 — 학부모가 볼 수 없어요')} · ${s.publishedAt?'올림 '+esc(s.publishedAt.slice(5,10)):'아직 안 올림'}</div></div></div>
    <div class="fb meta" style="margin-top:8px">${esc(feedback(s,rs))}</div>
@@ -1389,6 +1394,54 @@ async function compressReportPhoto(file,group=false){
 const storyRecipients=()=>sorted().filter(student=>phonesOf(student).length);
 const adminStories=new Map(),sharedStories=new Set();
 const reportRefs=async s=>[...(await keysOf(s)).map(k=>F.doc(db,'reports',k)),F.doc(db,'kids',s.id)];
+// Only update existing reports and existing sibling entries. Never create a new report or family link here.
+const rankChanged=(a,b)=>JSON.stringify(reportRankFields(a))!==JSON.stringify(reportRankFields(b));
+function rankPatch(data,subject,siblings){
+  if(!data||!data.updatedAt||normName(data.name)!==normName(subject.name))return null;
+  const fields=reportRankFields(subject),patch={};
+  if(Object.entries(fields).some(([k,v])=>data[k]!==v))Object.assign(patch,fields);
+  if(Array.isArray(data.sibs)&&siblings.length){
+    let changed=false;
+    const next=data.sibs.map(old=>{const found=siblings.filter(x=>normName(x.name)===normName(old.name));
+      if(found.length!==1||!rankChanged(old,found[0])&&Object.keys(reportRankFields(found[0])).every(k=>old[k]!==undefined))return old;
+      const f=reportRankFields(found[0]);if(Object.entries(f).every(([k,v])=>old[k]===v))return old;
+      changed=true;return {...old,...f}});
+    if(changed)patch.sibs=next;
+  }
+  return Object.keys(patch).length?patch:null;
+}
+async function syncPublishedRanks(selected){
+  const wanted=new Set(selected.map(s=>s.id)),fam=famGroups(S.students),tasks=new Map(),roster=S.students;
+  for(const s of roster){
+    if(wanted.has(s.id))tasks.set('kids/'+s.id,{ref:F.doc(db,'kids',s.id),subject:s,siblings:[]});
+    for(const phone of phonesOf(s)){
+      const family=fam.get(digits(phone))||[];
+      if(!wanted.has(s.id)&&!family.some(x=>wanted.has(x.id)))continue;
+      // Avoid ambiguous name/phone keys. Existing sibling entries are updated only within the current family.
+      if(family.filter(x=>normName(x.name)===normName(s.name)).length!==1)continue;
+      const key=await parentKey(s.name,phone);
+      tasks.set('reports/'+key,{ref:F.doc(db,'reports',key),subject:s,siblings:family.filter(x=>x.id!==s.id)});
+    }
+  }
+  let changed=0,failed=0;
+  const list=[...tasks.values()];
+  for(let i=0;i<list.length;i+=6){
+    const results=await Promise.allSettled(list.slice(i,i+6).map(({ref,subject,siblings})=>F.runTransaction(db,async tx=>{
+      const snap=await tx.get(ref);if(!snap.exists())return false;
+      const patch=rankPatch(snap.data(),subject,siblings);if(!patch)return false;
+      tx.update(ref,patch);return true
+    })));
+    for(const result of results){if(result.status==='rejected'){failed++;console.warn('rank sync',result.reason)}else if(result.value)changed++}
+  }
+  return {changed,failed};
+}
+async function refreshReportRanks(){
+  if(!isAdminPage()||!loaded||busy)return;
+  busy=true;renderAdmin();
+  try{const result=await syncPublishedRanks(S.students);toast('띠·급수 갱신 '+result.changed+'건'+(result.failed?' · 실패 '+result.failed+'건, 다시 시도해 주세요':' 완료'))}
+  catch(e){console.error(e);toast('급수 갱신을 완료하지 못했어요'+why(e))}
+  finally{busy=false;if(isAdminPage()&&loaded)renderAdmin()}
+}
 const byNewest=l=>[...l].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
 
 async function loadAdminStories(){
@@ -1479,7 +1532,7 @@ function vStories(){
 }
 function reportData(student,updatedAt){
   const records=parentRecs(recsOf(student.id));
-  return {name:student.name,cls:student.cls||'',grade:student.grade||'',belt:student.belt||'',birth:student.birth||'',gender:student.gender||'',comment:student.comment||'',commentBy:student.commentBy||'',
+  return {name:student.name,cls:student.cls||'',grade:student.grade||'',...reportRankFields(student),birth:student.birth||'',gender:student.gender||'',comment:student.comment||'',commentBy:student.commentBy||'',
     records:records.map(({id,sid,...record})=>record),feedback:feedback(student,records),updatedAt};
 }
 
@@ -1621,8 +1674,9 @@ function studentSheet(id){
       if(moved){try{keyChanged=!await syncReports(s,o)}catch(e){console.error(e);syncFail=true}
         if(keyChanged){delete o.publishedAt;await F.setDoc(F.doc(db,'students',s.id),o)}}
       const i=S.students.findIndex(x=>x.id===s.id);i>=0?S.students[i]={id:s.id,...o}:S.students.push({id:s.id,...o});bg.remove();
-      const sn=moved?sibNote([s,o]):'';
-      toast((syncFail?'저장했지만 리포트를 옮기지 못했어요. 리포트 올리기를 눌러 주세요':keyChanged?'저장했어요. 이름·번호가 바뀌어 리포트를 다시 올려 주세요. 승인받은 학부모는 그대로 보고, 승인 전 기존 계정은 다시 가입 신청해야 해요':'저장했어요')+sn);renderAdmin()}catch(e){toast('저장하지 못했어요')}};
+      const sn=moved?sibNote([s,o]):'';let rankFail=false;
+      if(!isNew&&rankChanged(s,o)){try{rankFail=(await syncPublishedRanks([{id:s.id,...o}])).failed>0}catch(e){rankFail=true;console.warn(e)}}
+      toast((syncFail?'저장했지만 리포트를 옮기지 못했어요. 리포트 올리기를 눌러 주세요':keyChanged?'저장했어요. 이름·번호가 바뀌어 리포트를 다시 올려 주세요. 승인받은 학부모는 그대로 보고, 승인 전 기존 계정은 다시 가입 신청해야 해요':'저장했어요')+sn+(rankFail?' · 리포트 급수 갱신 필요':''));renderAdmin()}catch(e){toast('저장하지 못했어요')}};
   const d=bg.querySelector('#f_del');if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='한 번 더 누르면 삭제';return}
     try{await F.deleteDoc(F.doc(db,'students',s.id));for(const r of recsOf(s.id))await F.deleteDoc(F.doc(db,'records',r.id));for(const r of await reportRefs(s))await F.deleteDoc(r);
       S.students=S.students.filter(x=>x.id!==s.id);S.records=S.records.filter(r=>r.sid!==s.id);bg.remove();toast('삭제했어요'+sibNote([s]));renderAdmin()}catch(e){toast('삭제하지 못했어요')}}}
@@ -2341,6 +2395,7 @@ $('#view').addEventListener('click',e=>{
   if(t.dataset.photo)return reportPhotoSheet(t.dataset.photo);
   if(t.dataset.rgroup)return reportGroupSheet(t.dataset.rgroup);
   if(t.id==='parentTest')return startParentDemo();
+  if(t.id==='syncReportRanks')return refreshReportRanks();
   if(t.id==='masterReports')return openMasterReports();
   if(t.id==='pub')return publish();
   if(t.id==='copyNotice'){const url=location.href.split('#')[0];const txt=`[${DOJO.name}] 이번 달 우리 아이 성장 리포트가 나왔어요!\n\n아래 주소에서 아이 이름과 보호자 휴대폰 번호로 들어오시면 키·몸무게 변화, 체력 결과, 추천 운동을 보실 수 있어요.\n유치부는 성장기록(키·몸무게)만 측정하며 체력 측정은 진행하지 않습니다.\n\n처음 오시면 "처음 왔어요"를 눌러 가입 신청을 해 주세요. 도장에서 확인한 뒤 열립니다.\n\n👉 ${url}\n\n문의: ${DOJO.tel}`;
