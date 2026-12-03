@@ -545,10 +545,16 @@ const EX={
  situp:[{t:'몸통 버티기(플랭크)',how:'팔꿈치와 발끝으로 몸을 일자로 버티기 (힘들면 무릎 대고)',d:['10초 × 3세트','20초 × 3세트']},{t:'누워서 다리 들기',how:'누워서 두 다리를 붙여 천천히 들었다 내리기, 허리는 바닥에',d:['5회 × 2세트','10회 × 2세트']}],
  moa:[{t:'기본 줄넘기(모아뛰기)',how:'두 발을 모아 가볍게 콩콩, 발뒤꿈치는 살짝 들고',d:['20초 × 3세트','30초 × 3세트']},{t:'리듬 점프',how:'줄 없이 박수 소리에 맞춰 두 발 모아 뛰기',d:['20초 × 3세트','30초 × 3세트']}],
  alt:[{t:'번갈아 줄넘기',how:'달리듯 한 발씩 번갈아 넘기',d:['20초 × 3세트','30초 × 3세트']},{t:'스텝 운동',how:'바닥의 선을 앞뒤·옆으로 한 발씩 빠르게 밟기',d:['20초 × 3세트','30초 × 3세트']}]};
-function exHtml(r,weak){
-  const f=[...(r.records||[])].reverse().find(hasFit),m=ageMonths(r.birth,f?f.date:'');const young=m!==null&&m<84,i=young?0:1;
+// 운동 미션 종목: 2회차부터는 덜 늘어난 종목(맞춤), 첫 측정은 잰 종목, 기록이 없으면 기본(멀리뛰기·모아뛰기)
+function missionItems(recs){
+  const weak=weakItems(recs);if(weak.length)return{keys:weak,custom:true};
+  const f=[...recs].reverse().find(hasFit),measured=f?FK.filter(k=>hv(f,k)):[];
+  const keys=measured.includes('jump')?['jump',...measured.filter(k=>k!=='jump')]:measured;
+  return{keys:(keys.length?keys:['jump','moa']).slice(0,2),custom:false}}
+function exHtml(r,mi){
+  const weak=mi.keys,f=[...(r.records||[])].reverse().find(hasFit),m=ageMonths(r.birth,f?f.date:TODAY);const young=m!==null&&m<84,i=young?0:1;
   const link=young?NFA.kid:NFA.teen;
-  return`<div class="card" style="background:var(--pri-soft)"><h2>🏃 이번 달 운동 미션 <span class="meta">주 3회 · 집에서</span></h2>
+  return`<div class="card" style="background:var(--pri-soft)"><h2>🏃 이번 달 ${mi.custom?'맞춤 ':''}운동 미션 <span class="meta">주 3회 · 집에서</span></h2>${mi.custom?'<div class="note" style="margin-top:0">지난 측정보다 덜 늘어난 종목을 골랐어요.</div>':'<div class="note" style="margin-top:0">체력 측정을 2번 하면 우리 아이에게 맞춘 운동으로 바뀌어요.</div>'}
   ${weak.map(k=>`<div style="margin-top:10px"><b>${FI[k].l} 키우기</b>${EX[k].map(x=>`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${x.t}</b><b style="white-space:nowrap">${x.d[i]}</b></div><div class="meta" style="word-break:keep-all;margin-top:2px">${x.how}</div></div>`).join('')}</div>`).join('')}
   <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${link}" target="_blank" rel="noopener">${young?'유아':'어린이'} 운동 (국민체력100)</a><a class="btn ghost sm grow" style="text-decoration:none;text-align:center" href="${NFA.movie}" target="_blank" rel="noopener">공식 운동 영상</a></div>
   <div class="note" style="word-break:keep-all">횟수는 예시예요. 아이가 힘들어하면 줄이고,<br>아프면 쉬어 주세요.<br>질병관리청은 어린이에게 <span style="white-space:nowrap">하루 60분 이상</span><br>몸을 움직이길 권해요. 태권도 수련과 바깥 놀이도 포함돼요.<br>운동 영상: 국민체육진흥공단 국민체력100</div></div>`}
@@ -904,7 +910,7 @@ function reportHtml(r,stories){
   const body=recs.filter(x=>has(x,'h')||has(x,'w')),b=body[body.length-1],p=body[body.length-2];
   const f=[...recs].reverse().find(hasFit);
   const d=(a,c,u)=>p&&has(b,c)&&has(p,c)?`<span class="meta">(${b[c]-p[c]>=0?'+':''}${Math.round((b[c]-p[c])*10)/10}${u})</span>`:'';
-  const weak=weakItems(recs);
+  const mi=missionItems(recs);
   const fitRows=f?FIT.filter(x=>hv(f,x.k)).map(x=>{const df=fitDiff(recs,x.k);
     const ch=!df?'<span class="meta">첫 측정</span>':df.better>0?`<span class="up">▲ ${x.low?df.txt+' 빨라짐':df.txt}</span>`:df.raw===0?'<span class="meta">지난번과 같아요</span>':`<span class="meta">지난번 ${fmt(x.k,+f[x.k]-df.raw)}${x.u}</span>`;
     return`<div class="fitrow"><div class="grow"><b>${x.l}</b></div><div style="text-align:right"><b style="font-size:1.1rem">${fmt(x.k,f[x.k])}</b> <span class="meta">${x.u}</span><br>${ch}</div></div>`}).join(''):'';
@@ -914,7 +920,7 @@ function reportHtml(r,stories){
   <div class="card"><h2>💬 이번 달 피드백</h2><div class="fb">${esc(recs.length?feedback({name:r.name,commentBy:r.commentBy,comment:r.comment??String(r.feedback||'').split('사범님 한마디: ')[1]},recs):r.feedback||'')}</div></div>
   ${reportStoriesHtml(stories,'수련 사진')}
   ${f?`<div class="card"><h2>💪 체력 측정 <span class="meta">${esc(f.date)}</span></h2>${fitRows}</div>`:''}
-  ${weak.length?exHtml(r,weak):''}
+  ${exHtml(r,mi)}
   ${body.length?`<div class="card"><h2>📏 키 변화 (cm)</h2>${trend(recs,'h','#A01E2C','키')}<h2 style="margin-top:14px">⚖️ 몸무게 변화 (kg)</h2>${trend(recs,'w','#8C6A6F','몸무게')}</div>`:''}
   ${recs.length?`<div class="card"><h2>📋 측정 기록</h2><table><tr><th>날짜</th><th>키</th><th>몸무게</th><th>멀리뛰기</th></tr>${[...recs].reverse().map(x=>`<tr><td>${esc(x.date)}</td><td>${x.h??'-'}</td><td>${x.w??'-'}</td><td>${hv(x,'jump')?x.jump+'cm':'-'}</td></tr>`).join('')}</table></div>`:''}
   <div class="note" style="text-align:center">이 리포트는 도장에서 잰 기록을 바탕으로 한 참고 자료이며 의학적 진단이 아니에요.<br>성장이 걱정되시면 소아청소년과 상담을 권해요.<br>문의 <span class="tel">${esc(DOJO.tel)}</span></div>`}
