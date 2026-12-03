@@ -1925,7 +1925,9 @@ function noticeSheet(name,sid,asPage){
    <div class="grid2"><div><label>날짜 (시작)</label><input type="date" id="ntDate" value="${ymd(new Date())}" min="${ymd(new Date())}"></div><div><label>마지막 날 (며칠이면)</label><input type="date" id="ntEnd" value="${ymd(new Date())}" min="${ymd(new Date())}"></div></div>
    <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
-   <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>`);
+   <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
+   ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
+  if(asPage)myNotices(key,bg.querySelector('#ntMine'));
   let type=NOTICE_TYPES[0];
   bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
   bg.querySelector('#ntDate').onchange=e=>{const end=bg.querySelector('#ntEnd');end.min=e.target.value;if(end.value<e.target.value)end.value=e.target.value};
@@ -1941,6 +1943,16 @@ function noticeSheet(name,sid,asPage){
       await limit(batch.commit(),15000);
       bg.remove();toast('사범님께 보냈어요')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
+// 학부모: 내가 보낸 알림과 확인한 지도진 (보안규칙에서 자기 key 알림 읽기 허용 필요)
+async function myNotices(key,box){
+  try{const l=(await limit(F.getDocs(F.query(F.collection(db,'notices'),F.where('key','==',key))),15000)).docs.map(d=>d.data())
+      .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,10);
+    if(!l.length||!box.isConnected)return;
+    const who=n=>{n=n==='관장님'?'큰사범님':String(n);return /사범|관장/.test(n)?n:n+' 사범님'};
+    box.innerHTML='<h3>보낸 알림</h3>'+l.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];
+      return`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${esc(+n.date.slice(5,7)+'/'+ +n.date.slice(8,10))} · ${esc(n.name)} · ${esc(n.type)}</b></div>${n.memo?`<div class="meta">${esc(n.memo)}</div>`:''}
+        <div style="margin-top:4px;font-size:.9rem">${names.length?`<b style="color:#c9a7ff">${esc(names.join(', '))}이 확인했어요 💜</b>`:'<span class="meta">아직 확인 전이에요</span>'}</div></div>`}).join('')}
+  catch(e){console.warn('보낸 알림을 못 불러옴',e)}}
 let stopNotices;
 function watchNotices(){ // 사범님 화면: 새 알림이 오면 바로 보임
   if(stopNotices)return;let first=true;
