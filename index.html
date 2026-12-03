@@ -2130,21 +2130,45 @@ function classifyStaffNotes(raw,students){
   }
   return rows;
 }
-const staffNoteMemo=r=>'['+(r.category||'기타')+(r.subject?' · '+r.subject:'')+'] '+r.text.trim();
-function staffNoteParts(memo){const m=String(memo||'').match(/^\[([^\]\n]{1,70})\]\s*([\s\S]*)$/);return m?{label:m[1],body:m[2]}:{label:'',body:String(memo||'')}}
+function staffNoteRank(subject,students){
+  const name=normName(subject);
+  if(!name)return {label:'',belt:''};
+  const matched=students.filter(s=>normName(s.name)===name);
+  if(matched.length!==1)return {label:matched.length?'동명이인 확인':'원생 미확인',belt:''};
+  const s=matched[0],belt=String(s.belt||'').trim();
+  if(!belt)return {label:'급수 미등록',belt:''};
+  if(belt==='품띠')return {label:poomLabel(s)||'품띠 · 품·급 미등록',belt};
+  const canonical=BELT_ORDER.find(b=>b===belt||b.startsWith(belt+'('));
+  return {label:canonical||belt,belt:canonical||belt};
+}
+const staffNoteMemo=r=>'['+(r.category||'기타')+(r.subject?' · '+r.subject+(r.rank?' · '+r.rank:''):'')+'] '+r.text.trim();
+function staffNoteRankHtml(subject,students){
+  const rank=staffNoteRank(subject,students);
+  return rank.label?'<span class="row" style="justify-content:flex-start;gap:6px">'+(rank.belt?beltSvg(rank.belt,38):'')+'<span>'+esc(rank.label)+'</span></span>':'';
+}
+function staffNoteParts(memo){const m=String(memo||'').match(/^\[([^\]\n]{1,110})\]\s*([\s\S]*)$/);return m?{label:m[1],body:m[2]}:{label:'',body:String(memo||'')}}
+function staffNoteLabelHtml(label){
+  const fields=label.split(' · '),subject=fields[1]||'';
+  const rank=staffNoteRank(subject,S.students||[]);
+  const show=fields.slice(0,2).join(' · ');
+  // Use the rank captured at posting when available; older alerts get the current roster rank.
+  const saved=fields.slice(2).join(' · '),display=saved||rank.label;
+  const belt=display===rank.label?rank.belt:BELT_ORDER.find(b=>b===display)||(/^\d품/.test(display)?'품띠':'');
+  return '<span class="tag B">'+esc(show)+'</span>'+(display?'<span class="row" style="gap:4px">'+(belt?beltSvg(belt,36):'')+'<b>'+esc(display)+'</b></span>':'');
+}
 function ownerNoticeSheet(){
   if(!canWriteNotice())return;
   const uid=S.user.uid;
-  const bg=sheet(`<h3>💬 상담실장님 전달사항 작성</h3><div class="note">카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>자동 정리</button></div><div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
+  const bg=sheet(`<h3>💬 상담실장님 전달사항 작성</h3><div class="note">카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 띠·급수까지 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>자동 정리</button></div><div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
   const memo=bg.querySelector('#ownerMemo'),analyze=bg.querySelector('[data-owner-analyze]'),cancel=bg.querySelector('[data-owner-cancel]'),status=bg.querySelector('#ownerStatus'),preview=bg.querySelector('#ownerPreview');
   let sending=false,rows=[],source='';
-  function sync(){preview.querySelectorAll('[data-note-row]').forEach(el=>{const r=rows[+el.dataset.noteRow];if(r){r.subject=el.querySelector('[data-subject]').value.trim();r.category=el.querySelector('[data-category]').value.trim();r.text=el.querySelector('[data-body]').value}})}
+  function sync(){preview.querySelectorAll('[data-note-row]').forEach(el=>{const r=rows[+el.dataset.noteRow];if(r){r.subject=el.querySelector('[data-subject]').value.trim();r.rank=staffNoteRank(r.subject,S.students||[]).label;r.category=el.querySelector('[data-category]').value.trim();r.text=el.querySelector('[data-body]').value}})}
   function draw(){
     if(!rows.length){preview.innerHTML='';return}
-    preview.innerHTML=`<h3 style="margin-top:16px">정리 결과 ${rows.length}건</h3><div class="note">분류와 이름을 확인하고 필요하면 수정해 주세요. 글마다 별도 알림으로 등록됩니다.</div>${rows.map((r,i)=>`<div class="card" data-note-row="${i}" style="margin-top:10px"><div class="row"><b class="grow">${i+1}번 전달사항</b><button type="button" class="btn ghost sm" data-remove="${i}">제외</button></div><div class="grid2"><div><label>원생·대상 (선택)</label><input data-subject maxlength="25" value="${esc(r.subject)}" placeholder="전체 / 이름"></div><div><label>분류</label><input data-category list="staffNoteCats" maxlength="45" value="${esc(r.category)}"></div></div><label>전달 내용</label><textarea data-body style="min-height:90px">${esc(r.text)}</textarea>${r.review?`<div class="note" style="color:var(--bad)">${esc(r.review)}</div>`:''}<div class="meta" data-size></div></div>`).join('')}<datalist id="staffNoteCats">${STAFF_NOTE_CATEGORIES.map(t=>`<option value="${esc(t)}">`).join('')}</datalist><button type="button" class="btn ghost full" data-add-note style="margin-top:8px">＋ 전달사항 추가</button><button type="button" class="btn full" data-owner-send style="margin-top:8px">${rows.length}건 알림 등록</button>`;
+    preview.innerHTML=`<h3 style="margin-top:16px">정리 결과 ${rows.length}건</h3><div class="note">분류와 이름·급수를 확인하고 필요하면 수정해 주세요. 글마다 별도 알림으로 등록됩니다.</div>${rows.map((r,i)=>`<div class="card" data-note-row="${i}" style="margin-top:10px"><div class="row"><b class="grow">${i+1}번 전달사항</b><button type="button" class="btn ghost sm" data-remove="${i}">제외</button></div><div class="grid2"><div><label>원생·대상 (선택)</label><input data-subject maxlength="25" value="${esc(r.subject)}" placeholder="전체 / 이름"><div class="meta" data-note-rank style="margin-top:5px">${staffNoteRankHtml(r.subject,S.students||[])}</div></div><div><label>분류</label><input data-category list="staffNoteCats" maxlength="45" value="${esc(r.category)}"></div></div><label>전달 내용</label><textarea data-body style="min-height:90px">${esc(r.text)}</textarea>${r.review?`<div class="note" style="color:var(--bad)">${esc(r.review)}</div>`:''}<div class="meta" data-size></div></div>`).join('')}<datalist id="staffNoteCats">${STAFF_NOTE_CATEGORIES.map(t=>`<option value="${esc(t)}">`).join('')}</datalist><button type="button" class="btn ghost full" data-add-note style="margin-top:8px">＋ 전달사항 추가</button><button type="button" class="btn full" data-owner-send style="margin-top:8px">${rows.length}건 알림 등록</button>`;
     updateCounts();
   }
-  function updateCounts(){sync();preview.querySelectorAll('[data-note-row]').forEach(el=>{const n=staffNoteMemo(rows[+el.dataset.noteRow]).length,box=el.querySelector('[data-size]');box.textContent=n+' / 200자'+(n>200?' · 내용을 줄이거나 나눠 주세요':'');box.style.color=n>200?'var(--bad)':''})}
+  function updateCounts(){sync();preview.querySelectorAll('[data-note-row]').forEach(el=>{const n=staffNoteMemo(rows[+el.dataset.noteRow]).length,box=el.querySelector('[data-size]');el.querySelector('[data-note-rank]').innerHTML=staffNoteRankHtml(rows[+el.dataset.noteRow].subject,S.students||[]);box.textContent=n+' / 200자'+(n>200?' · 내용을 줄이거나 나눠 주세요':'');box.style.color=n>200?'var(--bad)':''})}
   memo.oninput=()=>{bg.querySelector('#ownerMemoCount').textContent=memo.value.length+' / 3000';if(rows.length&&memo.value!==source){rows=[];preview.innerHTML='';status.textContent='원문을 수정했어요. 다시 자동 정리해 주세요.'}};
   analyze.onclick=()=>{if(sending)return;source=memo.value;rows=classifyStaffNotes(source,S.students||[]);if(!rows.length){status.textContent='전달할 내용을 입력해 주세요.';draw();return}status.textContent=rows.length>40?'한 번에 40건까지 등록할 수 있어요. 일부를 제외하거나 나누어 등록해 주세요.':'';draw()};
   preview.addEventListener('input',updateCounts);
@@ -2182,7 +2206,7 @@ function ownerNoticesHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
   const row=x=>{const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),count=who.length,check=own||mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
-    return `<article class="item" style="display:block;padding:12px 0"><div class="row"><b class="grow">${esc(x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name))}</b><span class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</span></div>${parts.label?`<div style="margin-top:8px"><span class="tag B">${esc(parts.label)}</span></div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(staffDisplay(s.name))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
+    return `<article class="item" style="display:block;padding:12px 0"><div class="row"><b class="grow">${esc(x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name))}</b><span class="meta">${esc(dayLabel(x.date))} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}</span></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(staffDisplay(s.name))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
   return `<div class="card"><h2>💬 상담실장님 전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?'<button type="button" class="btn full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 전달사항 작성</button>':''}${posts.map(row).join('')||'<div class="empty">등록된 전달사항이 없어요.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
 }
 function noticeBadge(){const b=document.querySelector('#bell');if(!b)return;
