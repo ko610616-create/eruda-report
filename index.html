@@ -120,6 +120,19 @@ header button{background:none;border:1px solid var(--line);border-radius:999px;p
 main{padding:18px 16px 104px}
 .card{border-radius:22px;padding:20px 18px;margin-bottom:14px;border:1px solid var(--line);box-shadow:0 18px 40px -30px rgba(80,20,25,.35)}
 .card h2{font-size:1.06rem;font-weight:800;letter-spacing:-.03em;margin-bottom:14px}
+.card.today-notices{padding:22px 16px;min-height:180px;border:2px solid var(--pri);box-shadow:0 6px 24px -14px var(--pri)}
+.today-notices h2{font-size:1.55rem;line-height:1.35;margin:0;color:var(--ink)}
+.today-notices .today-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.today-notices .today-count{font-size:1.8rem;font-weight:900;color:var(--pri);white-space:nowrap}
+.today-notices .today-date{font-size:.95rem;color:var(--muted);margin-top:4px}
+.today-notices .today-summary{font-size:.92rem;padding:10px 12px;background:var(--pri-soft);border-radius:12px;margin:0 0 8px;line-height:1.7}
+.today-notices .item{padding:15px 0;align-items:flex-start}
+.today-notices .item .grow{min-width:0}
+.today-notices .item .name{font-size:1.13rem;line-height:1.6}
+.today-notices .item .meta{font-size:.92rem;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+.today-notices .item .btn{min-height:44px;flex-shrink:0}
+.today-notices .empty{padding:22px 0;font-size:1rem}
+@media(max-width:380px){.today-notices h2{font-size:1.3rem}.today-notices .today-count{font-size:1.5rem}}
 .stat{border-radius:16px}.stat b{font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 input,select,textarea{border-radius:14px;padding:13px 14px}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 4px var(--pri-soft)}
@@ -1013,7 +1026,7 @@ async function adminStart(){
   if(!loaded){$('#view').innerHTML='<div class="empty">불러오는 중…</div>';
     try{await loadAll();await loadStaff();
       S.myName='큰사범님';S.canHome=false;S.canNoticeWrite=false;if(!S.owner){try{const d=await F.getDoc(F.doc(db,'staff',S.user.uid));if(d.exists()){S.myName=staffDisplay(d.data().name);S.canHome=!!d.data().home;S.canNoticeWrite=d.data().approved===true&&d.data().noticeWrite===true}}catch(e){}}
-      loaded=true;watchNotices();if(S.owner)watchParents()}catch(e){console.error(e);return staffGate()}}
+      if(!S.owner){S.tab='notices';S.sel=null;}loaded=true;watchNotices();if(S.owner)watchParents()}catch(e){console.error(e);return staffGate()}}
   renderAdmin()}
 async function loadAll(){
   const [s,r]=await Promise.all([F.getDocs(F.collection(db,'students')),F.getDocs(F.collection(db,'records'))]);
@@ -2317,7 +2330,7 @@ function vNotices(){ // 새로 접수된 알림은 일정 날짜와 관계없이
     // 지도진 목록은 큰사범님 계정만 읽을 수 있어 미확인도 그 화면에만
     const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];return`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${[showDate?dayLabel(x.date):'',esc(x.memo||'')].filter(Boolean).join(' · ')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`};
   const sum=NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]).filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
-  return`<div class="card" ${now.some(n=>!seenNotice(n))?'style="border:2px solid #f6d98a"':''}><h2>📅 오늘 접수·일정 ${dayLabel(today)}</h2>${sum?`<div class="note" style="margin-top:-6px"><b>${sum}</b></div>`:''}${now.map(x=>row(x,x.date!==today)).join('')||'<div class="empty">오늘은 알림이 없어요.</div>'}</div><div class="card"><div class="row"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</div>${ownerNoticesHtml()}${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${past.length?`<div class="card"><h2>지난 미확인 알림 ${past.length}건</h2>${past.map(x=>row(x,true)).join('')}</div>`:''}
+  return`<div class="card today-notices"><div class="today-head"><div><h2>📅 오늘 접수·일정</h2><div class="today-date">${dayLabel(today)}</div></div><div class="today-count">${now.length}건</div></div><div class="today-summary"><b>미확인 ${now.filter(n=>!seenNotice(n)).length}건</b>${sum?' · '+esc(sum):''}</div>${now.map(x=>row(x,x.date!==today)).join('')||(noticeLoadState==='ready'?'<div class="empty">오늘은 알림이 없어요.</div>':noticeLoadState==='error'?'<div class="empty">알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.</div>':'<div class="empty">오늘 일정을 확인 중이에요.</div>')}</div><div class="card"><div class="row"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</div>${ownerNoticesHtml()}${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${past.length?`<div class="card"><h2>지난 미확인 알림 ${past.length}건</h2>${past.map(x=>row(x,true)).join('')}</div>`:''}
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
    ${history.length?`<details class="card"><summary>지난 확인 알림 (${history.length}건)</summary>${history.map(x=>row(x,true)).join('')}</details>`:''}<div class="note">미확인 학부모 알림은 날짜가 지나도 남아요. 확인한 지난 알림은 최근 30건을 표시합니다. 상담실장님 전달사항은 삭제할 때까지 유지돼요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
