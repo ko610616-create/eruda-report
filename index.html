@@ -543,6 +543,7 @@ const db=F.getFirestore(app);
 // Deployment gate: enable only after the private pushDevices rules and trusted dispatcher are configured.
 const PUSH_ENABLED=false;
 const BROADCAST_MESSAGES=Object.freeze({"band":"밴드 공지사항을 확인해 주세요.","schedule":"도장 일정 안내를 확인해 주세요.","event":"행사 및 특강 안내를 확인해 주세요.","general":"도장 공지사항을 확인해 주세요."});
+function broadcastBody(data){const msg=typeof data?.message==='string'?data.message.trim():'';return msg&&msg.length<=150?msg:(Object.hasOwn(BROADCAST_MESSAGES,data?.preset)?BROADCAST_MESSAGES[data.preset]:'새 도장 공지사항이 있어요.')}
 const PUSH_VAPID_KEY='';
 let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false;
 const pushOptKey='eruda-push-opt-in-v1';
@@ -621,7 +622,7 @@ async function registerPush(){
   await F.setDoc(pushDoc(uid),{token,updatedAt:F.serverTimestamp()});
   activePushOwner=uid;
   try{localStorage.setItem(pushOptKey,uid)}catch(e){}
-  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='broadcast'?(Object.hasOwn(BROADCAST_MESSAGES,payload.data.preset)?BROADCAST_MESSAGES[payload.data.preset]:'새 도장 공지사항이 있어요.'):payload.data?.kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
+  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='broadcast'?broadcastBody(payload.data):payload.data?.kind==='signup'?'새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.':payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
   return true;
 }
 function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent=activePushOwner===S.user.uid&&window.Notification?.permission==='granted'?'🔔 알림 설정':'🔔 알림 받기';
@@ -1417,15 +1418,19 @@ function reportGroupSheet(key){const list=reportGroups(byCls(sorted()))[key];if(
 function openParentBroadcast(){
   if(!PUSH_ENABLED||!masterAllowed())return;
   const uid=S.user.uid;
-  const bg=sheet(`<h3>📢 전체 학부모 푸시</h3><div class="note">알림을 허용한 승인 학부모 계정으로 한 번씩 발송을 요청해요. 잠금 화면에 원생 정보는 표시되지 않아요.</div><label>보낼 안내</label><select id="broadcastPreset">${Object.entries(BROADCAST_MESSAGES).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="broadcastSend">전체 발송 요청</button></div><div class="note" role="status" id="broadcastStatus"></div>`);
-  const send=bg.querySelector('#broadcastSend'),status=bg.querySelector('#broadcastStatus');let pending=false;
+  const bg=sheet(`<h3>📢 전체 학부모 푸시</h3><div class="note">알림을 허용한 승인 학부모에게 발송해요. 공지 내용은 휴대폰 잠금 화면에도 표시될 수 있으니 원생 이름·연락처·개인 사정은 넣지 마세요.</div><label>기본 문구 선택</label><select id="broadcastPreset">${Object.entries(BROADCAST_MESSAGES).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('')}<option value="custom">직접 작성</option></select><label>공지 내용 (수정 가능)</label><textarea id="broadcastMessage" maxlength="150" rows="4" style="min-height:100px"></textarea><div id="broadcastCount" class="meta"></div><div class="card" style="margin-top:12px"><div class="meta">휴대폰 알림 미리보기</div><b>경희대 이루다 태권도</b><div id="broadcastPreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></div><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="broadcastSend">전체 발송 요청</button></div><div class="note" role="status" id="broadcastStatus"></div>`);
+  const send=bg.querySelector('#broadcastSend'),status=bg.querySelector('#broadcastStatus'),presetEl=bg.querySelector('#broadcastPreset'),msgEl=bg.querySelector('#broadcastMessage');let pending=false;
+  const update=()=>{const msg=msgEl.value.trim();bg.querySelector('#broadcastCount').textContent=msgEl.value.length+' / 150자';bg.querySelector('#broadcastPreview').textContent=msg||'공지 내용을 입력해 주세요.';send.disabled=pending||!msg||msg.length>150};
+  presetEl.onchange=()=>{if(msgEl.value.trim()&&msgEl.value!==BROADCAST_MESSAGES[presetEl.dataset.previous]&&!confirm('작성한 내용을 새 기본 문구로 바꿀까요?')){presetEl.value=presetEl.dataset.previous;return}msgEl.value=BROADCAST_MESSAGES[presetEl.value]||'';presetEl.dataset.previous=presetEl.value;update()};
+  presetEl.dataset.previous=presetEl.value;msgEl.value=BROADCAST_MESSAGES[presetEl.value]||'';msgEl.oninput=update;update();
   bg.querySelector('[data-x]').onclick=()=>{if(!pending)bg.remove()};
-  send.onclick=async()=>{if(pending||!masterAllowed()||S.user.uid!==uid)return;const preset=bg.querySelector('#broadcastPreset').value;if(!Object.hasOwn(BROADCAST_MESSAGES,preset))return;
-    if(!confirm('전체 승인 학부모에게 다음 푸시를 요청할까요?\n\n'+BROADCAST_MESSAGES[preset]))return;
-    pending=true;send.disabled=true;status.textContent='발송 요청 중…';
+  bg.addEventListener('click',e=>{if(pending&&e.target===bg)e.stopImmediatePropagation()},true);
+  send.onclick=async()=>{if(pending||!masterAllowed()||S.user.uid!==uid)return;const preset=presetEl.value,message=msgEl.value.trim();if(!message||message.length>150||!(preset==='custom'||Object.hasOwn(BROADCAST_MESSAGES,preset)))return;
+    if(!confirm('전체 승인 학부모에게 다음 공지를 발송 요청할까요?\n\n'+message+'\n\n원생 개인정보가 없는지 확인해 주세요.'))return;
+    pending=true;send.disabled=msgEl.disabled=presetEl.disabled=true;status.textContent='발송 요청 중…';
     try{await F.getDocsFromServer(F.query(F.collection(db,'staff'),F.limit(1)));if(!masterAllowed()||S.user.uid!==uid||!bg.isConnected)return;
-      await F.setDoc(F.doc(F.collection(db,'pushBroadcasts')),{ownerUid:uid,preset,createdAt:F.serverTimestamp()});bg.remove();toast('전체 학부모 푸시 발송 요청을 등록했어요. 실제 수신은 발송기와 알림 허용 상태에 따라 달라요.')}
-    catch(e){status.textContent='발송 요청 실패: '+why(e)}finally{pending=false;send.disabled=false}
+      await F.setDoc(F.doc(F.collection(db,'pushBroadcasts')),{ownerUid:uid,preset,message,createdAt:F.serverTimestamp()});bg.remove();toast('전체 학부모 푸시 발송 요청을 등록했어요. 실제 수신은 발송기와 알림 허용 상태에 따라 달라요.')}
+    catch(e){status.textContent='발송 요청 실패: '+why(e)}finally{pending=false;msgEl.disabled=presetEl.disabled=false;update()}
   };
 }
 function vReport(){
