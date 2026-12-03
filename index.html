@@ -538,6 +538,17 @@ const PARENT_TEST=new URLSearchParams(location.search).get('parent-test')==='1';
 const app=PARENT_TEST?initializeApp(firebaseConfig,'eruda-parent-test'):initializeApp(firebaseConfig);
 const auth=PARENT_TEST?A.initializeAuth(app,{persistence:A.browserSessionPersistence}):A.getAuth(app);
 const db=F.getFirestore(app);
+// Authenticated original file storage. Keep existing thumbnails for backward compatibility.
+const ORIGINAL_MAX=20*1024*1024, ORIGINAL_TYPES={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+let storageModule;
+const photoStorage=async()=>{const G=await (storageModule||=(import(`https://www.gstatic.com/firebasejs/${V}/firebase-storage.js`)));return {G,store:G.getStorage(app)}};
+function originalFileType(file){if(!ORIGINAL_TYPES[file.type]||!file.size||file.size>ORIGINAL_MAX)throw new Error('JPG·PNG·WEBP 원본(20MB 이하)을 선택해 주세요.');return file.type}
+function originalValid(o){return !!o&&typeof o.path==='string'&&/^originals\/(stories\/[a-zA-Z0-9_-]+|(?:kids|reports)\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)$/.test(o.path)&&!!ORIGINAL_TYPES[o.type]&&Number.isInteger(o.size)&&o.size>0&&o.size<=ORIGINAL_MAX}
+async function uploadOriginal(file,path){const type=originalFileType(file),{G,store}=await photoStorage();await G.uploadBytes(G.ref(store,path),file,{contentType:type,cacheControl:'private, no-store'});return {path,type,size:file.size}}
+async function readOriginal(o){if(!originalValid(o))throw new Error('원본 정보 오류');const {G,store}=await photoStorage();const blob=await G.getBlob(G.ref(store,o.path),ORIGINAL_MAX);if(blob.size!==o.size)throw new Error('원본 크기 불일치');return blob}
+async function deleteOriginal(o){if(!originalValid(o))return;const {G,store}=await photoStorage();try{await G.deleteObject(G.ref(store,o.path))}catch(e){if(e.code!=='storage/object-not-found')throw e}}
+async function downloadOriginal(o){const blob=await readOriginal(o),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='eruda-original.'+ORIGINAL_TYPES[o.type];document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+
 const parentIdStorage=PARENT_TEST?sessionStorage:localStorage;
 const parentIdKey=PARENT_TEST?'erudaTestId':'erudaId';
 
@@ -1328,7 +1339,7 @@ function reportStoriesHtml(stories,title='이루다 스토리'){
 }
 
 function bindReportStories(stories,root=document){
-  document.querySelector('#photoViewer')?.remove(); // 화면이 새로 그려지면 열린 사진도 닫음(지워진 사진이 남지 않게)
+  document.querySelector('#photoViewer')?.close(); // 화면이 새로 그려지면 열린 사진도 닫음(지워진 사진이 남지 않게)
   const card=root.querySelector('#reportStories');
   if(!card)return;
   card.querySelectorAll('[data-photo-i]').forEach(button=>{
@@ -1338,14 +1349,17 @@ function bindReportStories(stories,root=document){
       const d=document.createElement('dialog');d.id='photoViewer';d.setAttribute('aria-label','사진 크게 보기');
       d.innerHTML=`<button class="x" data-close>닫기 ×</button><img alt="수련 사진"><div class="bar"><button data-prev>이전</button><span role="status"></span><button data-next>다음</button></div><a data-save download="eruda-story.jpg">사진 다운로드</a>`;
       const q=s=>d.querySelector(s);
-      const show=()=>{const s=stories[index];q('img').src=s.photo;q('[data-save]').href=s.photo;
+      let viewToken=0,objectUrl=null;
+      const release=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null};
+      const show=()=>{const token=++viewToken,s=stories[index];release();q('img').src=s.photo;const save=q('[data-save]');save.href=s.photo;save.download='eruda-story.jpg';save.textContent='압축 사진 다운로드';
+        if(originalValid(s.original)){save.removeAttribute('href');save.textContent='원본 불러오는 중…';readOriginal(s.original).then(blob=>{if(token!==viewToken||!d.isConnected)return;objectUrl=URL.createObjectURL(blob);q('img').src=objectUrl;save.href=objectUrl;save.download='eruda-original.'+ORIGINAL_TYPES[s.original.type];save.textContent='원본 사진 다운로드'}).catch(e=>{if(token!==viewToken||!d.isConnected)return;save.href=s.photo;save.textContent='압축본 다운로드 (원본 불러오기 실패)';console.error(e)})}
         const date=s.createdAt?new Date(s.createdAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'';
         q('span').textContent=[`${index+1} / ${stories.length}`,s.audience,date,s.by&&byName(s.by)+' 올림'].filter(Boolean).join(' · ');
         q('[data-prev]').disabled=index===0;q('[data-next]').disabled=index===stories.length-1};
       q('[data-prev]').onclick=()=>{index--;show()};
       q('[data-next]').onclick=()=>{index++;show()};
       q('[data-close]').onclick=()=>d.close();
-      d.onclose=()=>{d.remove();index=+button.dataset.photoI};
+      d.onclose=()=>{viewToken++;release();d.remove();index=+button.dataset.photoI};
       document.body.appendChild(d);show();d.showModal();
     };
   });
@@ -1381,7 +1395,7 @@ async function loadAdminStories(){
   if(!panel)return;
   try{for(const d of (await F.getDocs(F.collection(db,'stories'))).docs){const x={...d.data(),id:d.id};
     if(Date.parse(x.createdAt)>Date.now()-CLASS_STORY_LIFETIME){adminStories.set(x.id,x);sharedStories.add(x.id)}
-    else F.deleteDoc(F.doc(db,'stories',d.id)).catch(e=>console.error(e))}}catch(e){console.error(e)} // 지난 사진 정리
+    else (async()=>{await deleteOriginal(x.original);await F.deleteDoc(F.doc(db,'stories',d.id))})().catch(e=>console.error(e))}}catch(e){console.error(e)} // 지난 사진 정리
   // 아래는 예전 방식(아이별 저장)으로 올린 사진: 24시간이 지나면 없어짐
   const snapshots=await Promise.allSettled(storyRecipients().slice(0,4).map(async student=>{
     const [key]=await keysOf(student);
@@ -1400,11 +1414,12 @@ async function loadAdminStories(){
     return `<article style="margin-top:14px">
       <img src="${story.photo}" alt="이루다 스토리 사진" loading="lazy" style="display:block;width:100%;max-height:540px;object-fit:contain;border-radius:10px;background:var(--bg)">
       <div class="row" style="margin-top:8px"><span class="grow">${esc(time)}${story.by?` · <b>${esc(byName(story.by))}</b> 올림`:''}</span>
-        <a class="btn ghost sm" href="${story.photo}" download="eruda-story.jpg" style="text-decoration:none">다운로드</a>
+        ${originalValid(story.original)?`<button class="btn ghost sm" data-original-download="${esc(story.id)}">원본 다운로드</button>`:`<a class="btn ghost sm" href="${story.photo}" download="eruda-story.jpg" style="text-decoration:none">압축본 다운로드</a>`}
         <button class="btn danger sm" data-delete-story="${esc(story.id)}">삭제</button>
       </div>
     </article>`;
   }).join('')||(snapshots.length&&snapshots.every(result=>result.status==='rejected')?'스토리를 불러오지 못했어요.':'현재 올라온 이루다 스토리가 없어요.');
+  panel.querySelectorAll('[data-original-download]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await downloadOriginal(adminStories.get(b.dataset.originalDownload).original)}catch(e){toast('원본을 불러오지 못했어요'+why(e))}finally{b.disabled=false}});
 }
 
 async function removeStory(student,id){
@@ -1436,7 +1451,7 @@ function deleteAdminStory(id){
     const failed=[];
     for(let offset=0;offset<pending.length;offset+=4){
       const chunk=pending.slice(offset,offset+4);
-      const results=await Promise.allSettled(chunk.map(student=>student?removeStory(student,id):limit(F.deleteDoc(F.doc(db,'stories',id)))));
+      const results=await Promise.allSettled(chunk.map(student=>student?removeStory(student,id):limit((async()=>{await deleteOriginal(adminStories.get(id)?.original);await F.deleteDoc(F.doc(db,'stories',id))})())));
       results.forEach((result,index)=>{if(result.status==='rejected')failed.push(chunk[index])});
     }
     pending=failed;
@@ -1494,7 +1509,7 @@ function reportPhotoSheet(target,audience=''){
   closeButton.onclick=()=>bg.remove();
   const retry=bg.querySelector('[data-retry-photo]');
   let uploading=false;
-  let story;
+  let story,originalFile;
   let lastError;
   bg.addEventListener('click',event=>{if(uploading&&event.target===bg)event.stopImmediatePropagation()},true);
   async function upload(file){
@@ -1505,10 +1520,11 @@ function reportPhotoSheet(target,audience=''){
     status.textContent='사진 올리는 중…';
     try{
       if(file){
-        story=undefined;
+        story=undefined;originalFile=file;originalFileType(file);
         story={id:uid(),photo:await compressReportPhoto(file),createdAt:new Date().toISOString(),audience,by:S.myName||''};
       }
       if(group){
+        if(!story.original)story.original=await uploadOriginal(originalFile,'originals/stories/'+story.id);
         await limit(F.setDoc(F.doc(db,'stories',story.id),story));
         adminStories.set(story.id,story);sharedStories.add(story.id);
         bg.remove();toast('학부모에게 이루다 스토리를 올렸어요');loadAdminStories();
@@ -1518,7 +1534,7 @@ function reportPhotoSheet(target,audience=''){
       const total=remaining.length;
       for(let offset=0;offset<total;offset+=4){
         const members=remaining.slice(offset,offset+4);
-        const results=await Promise.allSettled(members.map(student=>limit(saveReportStory(student,story,group))));
+        const results=await Promise.allSettled(members.map(student=>limit(saveReportStory(student,story,group,originalFile))));
         results.forEach((result,index)=>{
           if(result.status==='rejected'){
             console.error(result.reason);
@@ -1554,20 +1570,25 @@ function reportPhotoSheet(target,audience=''){
   retry.onclick=()=>upload();
 }
 
-async function saveReportStory(student,story,group){
+async function saveReportStory(student,story,group,originalFile){
   for(const report of await reportRefs(student)){
+  const path='originals/'+report.path+'/'+story.id;
+  const original=await uploadOriginal(originalFile,path),entry={...story,original};
+  let evicted=[];
   await F.runTransaction(db,async transaction=>{
     const snapshot=await transaction.get(report);
     const current=snapshot.exists()?snapshot.data():{};
     const stories=reportStories(current);
     if(stories.some(item=>item.id===story.id))return;
-    const next=[story,...stories].sort((first,second)=>(second.createdAt||'').localeCompare(first.createdAt||'')).slice(0,REPORT_STORY_LIMIT);
+    const all=[entry,...stories].sort((first,second)=>(second.createdAt||'').localeCompare(first.createdAt||''));
+    const next=all.slice(0,REPORT_STORY_LIMIT);evicted=all.slice(REPORT_STORY_LIMIT).filter(x=>x.original?.path?.startsWith('originals/'+report.path+'/'));
     const fields={stories:next};
     if(reportPhoto(current.photo))fields.photo=F.deleteField();
     if(!group&&!current.updatedAt)Object.assign(fields,reportData(student,story.createdAt));
     transaction.set(report,fields,{merge:true});
     if(!group&&!current.updatedAt)transaction.update(F.doc(db,'students',student.id),{publishedAt:story.createdAt});
   });
+  await Promise.allSettled(evicted.map(x=>deleteOriginal(x.original)));
   }
   if(!group)student.publishedAt=student.publishedAt||story.createdAt;
 }
