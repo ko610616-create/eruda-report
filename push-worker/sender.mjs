@@ -28,12 +28,12 @@ async function collect(now){
    const snap=await db.collection(kind).where(field,'>',lower).where(field,'<=',upper).select(...fields).get();
    return snap.docs.map(d=>({kind,id:d.id,data:d.data()}));
  };
- return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name'])])).flat();
+ return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name']),query('guardians','createdAt',['createdAt'])])).flat();
 }
 async function reserve(uid,kind,ids){
  const list=ids.slice(0,100);
  return db.runTransaction(async tx=>{
-   const refs=list.map(id=>kind==='parent'?db.doc('pushSent/'+uid+'/months/'+id):db.doc('pushSent/'+uid+'/notices/'+createHash('sha256').update(id).digest('hex')));
+   const refs=list.map(id=>kind==='parent'?db.doc('pushSent/'+uid+'/months/'+id):db.doc('pushSent/'+uid+'/notices/'+createHash('sha256').update(kind==='signup'?'signup:'+id:id).digest('hex')));
    const readRefs=kind==='parent'?list.map(id=>db.doc('pushReads/'+uid+'/months/'+id)):[];
    const sent=await tx.getAll(...refs),read=readRefs.length?await tx.getAll(...readRefs):[];
    const selected=[];
