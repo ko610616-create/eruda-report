@@ -543,7 +543,8 @@ const db=F.getFirestore(app);
 // Deployment gate: enable only after the private pushDevices rules and trusted dispatcher are configured.
 const PUSH_ENABLED=false;
 const PUSH_VAPID_KEY='';
-let messagingSdk,activePushOwner=null;
+let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null;
+const pushOptKey='eruda-push-opt-in-v1';
 const pushReadsDone=new Set(),pushReadsPending=new Set();
 function reportPushMonth(r){
   const months=(r.records||[]).map(x=>String(x.date||'').slice(0,7)).filter(x=>/^\d{4}-(0[1-9]|1[0-2])$/.test(x)).sort();
@@ -566,7 +567,9 @@ async function disablePush(uid){
   if(!PUSH_ENABLED||!uid)return;
   let ok=false;try{await F.deleteDoc(pushDoc(uid));ok=true}catch(e){console.warn('push deregistration',e)}
   try{const {M,m}=await pushSdk();await M.deleteToken(m);ok=true}catch(e){console.warn('token removal',e)}
-  activePushOwner=null;return ok;
+  activePushOwner=null;pushUnsubscribe?.();pushUnsubscribe=null;
+  try{localStorage.removeItem(pushOptKey)}catch(e){}
+  return ok;
 }
 async function registerPush(){
   if(!pushEligible()||!PUSH_VAPID_KEY||Notification.permission!=='granted')return false;
@@ -577,9 +580,14 @@ async function registerPush(){
   const token=await M.getToken(m,{vapidKey:PUSH_VAPID_KEY,serviceWorkerRegistration:ready});
   if(!token||!pushEligible()||uid!==S.user.uid)return false;
   await F.setDoc(pushDoc(uid),{token,updatedAt:F.serverTimestamp()});
-  activePushOwner=uid;return true;
+  activePushOwner=uid;
+  try{localStorage.setItem(pushOptKey,uid)}catch(e){}
+  if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{if(pushEligible()&&S.user.uid===activePushOwner){toast(payload.data?.kind==='staff'?'새 전달사항이 있어요. 알림함을 확인해 주세요.':'새 성장 리포트가 등록되었어요.')}});
+  return true;
 }
-function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(pushEligible())b.textContent='🔔 푸시 설정'}
+function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent='🔔 푸시 설정';
+  try{if(activePushOwner!==S.user.uid&&localStorage.getItem(pushOptKey)===S.user.uid&&window.Notification?.permission==='granted'&&!pushRefreshing){pushRefreshing=registerPush().catch(e=>console.warn('push refresh failed',e)).finally(()=>pushRefreshing=null)}}catch(e){}
+}
 async function pushSettings(){
   if(!pushEligible())return;
   if(!('Notification' in window)||!('serviceWorker' in navigator)){toast('지원되는 브라우저 또는 홈 화면 앱으로 열어 주세요.');return}
