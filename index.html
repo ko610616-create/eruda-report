@@ -703,7 +703,7 @@ function parentReport(){
   installPromo();
   const nav=$('#nav');
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-family><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button><button data-notice><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-family><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-notice><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0;
   const stopSubs=()=>{subs.forEach(f=>f());subs=[]};
