@@ -761,13 +761,15 @@ function parentReport(demo=null){
   nav.classList.remove('hide');
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
-  let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0;
-  const stopSubs=()=>{subs.forEach(f=>f());subs=[]};
+  let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
+  const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;if(!demo)shared=[]};
+  const stopSubs=()=>{subs.forEach(f=>f());subs=[];stopStories()};
   // 승인 보호자는 권한 받은 아이들(kids), 아직 승인 전인 기존 계정은 예전 리포트(legacy)
   const pages=()=>kids?kids.filter(k=>!k.denied).map(k=>({...(k.data||{}),name:k.data?.name||k.name,sid:k.sid,notice:k.name}))
     :legacy?[legacy,...(legacy.sibs||[])]:[];
   function render(){
     clearTimeout(expiryTimer);
+    if(!demo&&(active!=='stories'||state!=='ok'))stopStories();
     nav.querySelectorAll('[data-parent-tab]').forEach(button=>{
       const selected=button.dataset.parentTab===active;
       button.classList.toggle('on',selected);
@@ -790,9 +792,10 @@ function parentReport(demo=null){
     if(!all[page])page=0;
     const kid=all[page];
     if(active==='stories'){
+      if(!demo)watchStories();
       const own=(kids?kid.stories:legacy.stories)||[];
       const stories=reportStories({stories:byNewest([...shared,...own.filter(x=>x?.audience)])}).filter(story=>Boolean(story.audience));
-      view.innerHTML='<div class="banner">⏰ 수업 사진은 올린 지 <b>24시간 후</b> 사라져요. 간직하고 싶은 사진은 «사진 다운로드»로 저장해 주세요.</div>'+(stories.length?reportStoriesHtml(stories):'<div class="card empty">아직 올라온 이루다 스토리가 없어요.</div>');
+      view.innerHTML='<div class="banner">⏰ 수업 사진은 올린 지 <b>24시간 후</b> 사라져요. 사진을 누르면 크게 볼 수 있어요.</div>'+(stories.length?reportStoriesHtml(stories):'<div class="card empty">'+(storyError?'스토리를 불러오지 못했어요. 다시 열어 주세요.':storyPending?'사진 불러오는 중…':'아직 올라온 이루다 스토리가 없어요.')+'</div>');
       bindReportStories(stories);
       if(stories.length){
         const expiry=Math.min(...stories.map(story=>Date.parse(story.createdAt)+CLASS_STORY_LIFETIME));
@@ -814,9 +817,14 @@ function parentReport(demo=null){
     stopParentReport=()=>{clearTimeout(expiryTimer);parentBack=()=>{}};
     return;
   }
-  function watchStories(){subs.push(F.onSnapshot(F.collection(db,'stories'),snap=>{shared=snap.docs.map(d=>({...d.data(),id:d.id}));if(active==='stories')render()},e=>console.error(e)))}
+  function watchStories(){if(demo||storyUnsub||active!=='stories'||state!=='ok')return;
+    storyPending=true;storyError=false;
+    const cutoff=new Date(Date.now()-CLASS_STORY_LIFETIME).toISOString();
+    const query=F.query(F.collection(db,'stories'),F.where('createdAt','>',cutoff),F.orderBy('createdAt','desc'),F.limit(REPORT_STORY_LIMIT));
+    storyUnsub=F.onSnapshot(query,snap=>{storyPending=false;shared=snap.docs.map(d=>({...d.data(),id:d.id}));if(active==='stories')render()},e=>{console.error(e);storyPending=false;storyError=true;if(active==='stories')render()});
+  }
   function startLegacy(){
-    kids=null;state='loading';watchStories();
+    kids=null;state='loading';
     subs.push(F.onSnapshot(F.doc(db,'reports',key),snap=>{legacy=snap.exists()?snap.data():{};state='ok';render()},
       e=>{console.error(e);state=e?.code==='permission-denied'?'wait':'error';render()}));
   }
@@ -829,7 +837,7 @@ function parentReport(demo=null){
       if(my!==run)return;
       if(grants.length){
         kids=grants.sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt))||a.name.localeCompare(b.name,'ko')).map(g=>({sid:g.sid,name:g.name,from:g.from}));
-        state='ok';watchStories();
+        state='ok';
         kids.forEach(k=>subs.push(F.onSnapshot(F.doc(db,'kids',k.sid),snap=>{k.data=snap.exists()?snap.data():null;k.loaded=true;render()},
           e=>{console.error(e);k.denied=true;if(kids&&kids.every(x=>x.denied)){state='blocked'}render()})));
         render();return;
@@ -1336,9 +1344,9 @@ function bindReportStories(stories,root=document){
     button.querySelector('img').src=stories[index].photo;
     button.onclick=()=>{
       const d=document.createElement('dialog');d.id='photoViewer';d.setAttribute('aria-label','사진 크게 보기');
-      d.innerHTML=`<button class="x" data-close>닫기 ×</button><img alt="수련 사진"><div class="bar"><button data-prev>이전</button><span role="status"></span><button data-next>다음</button></div><a data-save download="eruda-story.jpg">사진 다운로드</a>`;
+      d.innerHTML=`<button class="x" data-close>닫기 ×</button><img alt="수련 사진"><div class="bar"><button data-prev>이전</button><span role="status"></span><button data-next>다음</button></div>`;
       const q=s=>d.querySelector(s);
-      const show=()=>{const s=stories[index];q('img').src=s.photo;q('[data-save]').href=s.photo;
+      const show=()=>{const s=stories[index];q('img').src=s.photo;
         const date=s.createdAt?new Date(s.createdAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'';
         q('span').textContent=[`${index+1} / ${stories.length}`,s.audience,date,s.by&&byName(s.by)+' 올림'].filter(Boolean).join(' · ');
         q('[data-prev]').disabled=index===0;q('[data-next]').disabled=index===stories.length-1};
@@ -1351,21 +1359,27 @@ function bindReportStories(stories,root=document){
   });
 }
 
-async function compressReportPhoto(file){
+// Firestore stores base64 text (4/3 overhead). Keep private report documents below their existing photo budget.
+const PHOTO_PROFILES={group:{maxChars:333332,sides:[1920,1600,1280,960,640,480,320]},personal:{maxChars:80000,sides:[1280,1080,960,800,640,480,320]}};
+async function compressReportPhoto(file,group=false){
   const url=URL.createObjectURL(file);
   try{
     const image=new Image();
     image.src=url;
     await image.decode();
     const canvas=document.createElement('canvas');
-    const context=canvas.getContext('2d');
-    for(const maxSide of [1280,960,640,480,320]){
+    const context=canvas.getContext('2d'),profile=group?PHOTO_PROFILES.group:PHOTO_PROFILES.personal;
+    context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+    let previous='';
+    for(const maxSide of profile.sides){
       const scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
       canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
       canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      const dimensions=canvas.width+'x'+canvas.height;if(dimensions===previous)continue;previous=dimensions;
+      context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
       context.drawImage(image,0,0,canvas.width,canvas.height);
-      const photo=canvas.toDataURL('image/jpeg',0.75);
-      if(photo.length<=80000&&reportPhoto(photo))return photo;
+      for(const quality of [0.95,0.90,0.85,0.80,0.75]){const photo=canvas.toDataURL('image/jpeg',quality);if(photo.length<=profile.maxChars&&reportPhoto(photo))return photo;}
+      if(maxSide===320){for(const quality of [0.65,0.50,0.35]){const photo=canvas.toDataURL('image/jpeg',quality);if(photo.length<=profile.maxChars&&reportPhoto(photo))return photo;}}
     }
     throw new Error('Photo exceeds report size limit');
   }finally{URL.revokeObjectURL(url)}
@@ -1476,7 +1490,7 @@ function reportPhotoSheet(target,audience=''){
   const title=group?audience:remaining[0].name;
 
   const bg=sheet(`<h3>${esc(title)} ${group?'이루다 스토리':'수련 사진'}</h3>
-    <div class="note">${group?`촬영하거나 선택하면 등록된 모든 학부모님의 이루다 스토리에 24시간 동안 보여요(인스타 스토리처럼).`:'촬영하거나 선택하면 이 아이의 학부모님께만 바로 전달돼요.'} 최근 사진 8장을 볼 수 있어요.</div>
+    <div class="note">${group?`촬영하거나 선택하면 등록된 모든 학부모님의 이루다 스토리에 24시간 동안 보여요(인스타 스토리처럼).`:'촬영하거나 선택하면 이 아이의 학부모님께만 바로 전달돼요.'} 최근 사진 8장을 볼 수 있어요. ${group?'고화질 사진(최대 1920px·약 250KB)으로 올려요.':'개인 사진은 리포트 용량에 맞춰 선명하게 압축해요.'}</div>
     <div class="row" style="margin-top:12px"><button class="btn grow" data-open-camera>사진 촬영</button><button class="btn ghost grow" data-open-gallery>사진 선택</button></div>
     <input type="file" class="hide" data-camera accept="image/*" capture="environment">
     <input type="file" class="hide" data-gallery accept="image/*">
@@ -1506,7 +1520,7 @@ function reportPhotoSheet(target,audience=''){
     try{
       if(file){
         story=undefined;
-        story={id:uid(),photo:await compressReportPhoto(file),createdAt:new Date().toISOString(),audience,by:S.myName||''};
+        story={id:uid(),photo:await compressReportPhoto(file,group),createdAt:new Date().toISOString(),audience,by:S.myName||''};
       }
       if(group){
         await limit(F.setDoc(F.doc(db,'stories',story.id),story));
