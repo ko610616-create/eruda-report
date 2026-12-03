@@ -19,3 +19,13 @@ match /pushReads/{uid}/months/{month} {
 match /pushSent/{uid}/{path=**} {
   allow read, write: if false;
 }
+
+// Replace REPLACE_WITH_ACTUAL_OWNER_UID locally before deploying. No general staff writes.
+match /pushBroadcasts/{eventId} {
+  allow create: if request.auth != null && request.auth.uid == 'REPLACE_WITH_ACTUAL_OWNER_UID'
+    && request.resource.data.keys().hasOnly(['ownerUid','preset','createdAt'])
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.preset in ['band','schedule','event','general']
+    && request.resource.data.createdAt == request.time;
+  allow read, update, delete: if false;
+}
