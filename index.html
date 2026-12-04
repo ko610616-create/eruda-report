@@ -142,6 +142,13 @@ main{padding:18px 16px 104px}
 .notice-checked .checked-arrow{font-size:1.2rem;line-height:1;color:var(--muted)}
 .notice-checked[open] .checked-arrow{transform:rotate(90deg)}
 .notice-checked .checked-detail{padding:0 10px;border-top:1px solid var(--line)}
+.notice-checked.notice-unread{background:#a91e32;border-color:#c6374b;color:#fff}
+.notice-unread .checked-name,.notice-unread .checked-mark,.notice-unread .checked-arrow{color:#fff}
+.notice-unread .checked-preview{color:#ffe4e8}
+.notice-unread .checked-detail{border-top-color:#ffffff40}
+.notice-unread .checked-detail .meta{color:#fff2f4}
+.notice-unread .checked-detail .fb{color:var(--ink)}
+.notice-checked summary:focus-visible{outline:2px solid #f6d98a;outline-offset:2px;border-radius:12px}
 .staff-notice-launch{display:flex;align-items:center;text-align:left;gap:10px;width:100%;color:var(--ink);font:inherit;cursor:pointer;padding:14px 16px!important}
 .staff-notice-launch .staff-unread{font-size:.88rem;font-weight:800;color:var(--pri);white-space:nowrap}
 .staff-notice-launch .staff-total{font-size:.82rem;color:var(--muted);margin-top:3px}
@@ -1177,7 +1184,12 @@ function renderAdmin(){
   $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin();if(S.tab==='notices'&&!stopNotices)watchNotices()});
   const active=document.activeElement&&document.activeElement.id,caret=active&&document.activeElement.selectionStart;
   document.body.classList.toggle('wide',S.tab==='quick');
-  $('#view').innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
+  const view=$('#view'),noticePage=['notices','staffNotices'].includes(S.tab);
+  const scope=noticePage?myId()+'|'+S.tab:'';
+  const opened=scope&&view.dataset.noticeScope===scope?new Map([...view.querySelectorAll('details[data-notice-card][open]')].map(d=>[d.dataset.noticeCard,d.dataset.noticeSeen])):new Map();
+  view.innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
+  view.dataset.noticeScope=scope;
+  if(noticePage)for(const d of view.querySelectorAll('details[data-notice-card]'))if(opened.get(d.dataset.noticeCard)===d.dataset.noticeSeen)d.open=true;
   parentBadge();if(S.tab==='parents')drawParents();
   $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.toggle('hide',!S.owner);$('#bell').classList.toggle('on',S.tab==='staff');noticeBadge();
   installPromo(false);showPushButton();
@@ -2568,8 +2580,8 @@ function noticePeopleSheet(id){
   bg.querySelector('[data-x]').onclick=()=>{bg.remove();if(isAdminPage()&&loaded)renderAdmin()};
 }
 function checkedNoticeCard(x,html,title,category,preview){
-  if(!seenNotice(x))return html;
-  return `<details class="notice-checked"><summary><div class="checked-title"><div class="checked-name">${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">✓ 확인함</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  const mine=seenNotice(x);
+  return `<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),subject=(parts.label.split(' · ')[1]||'').trim(),writer=x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name),count=who.length,check=mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
