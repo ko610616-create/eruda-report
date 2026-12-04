@@ -108,6 +108,10 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 .seg button.on{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 2px #0001}
 .qrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
 .qrow input{padding:8px 6px;text-align:center}
+.q-missing-list{display:flex;flex-wrap:wrap;gap:6px;max-height:30vh;overflow:auto;padding:2px}
+.q-missing-list button{min-height:44px;max-width:100%;text-align:left;white-space:normal}
+.q-missing-list small{display:block;font-size:.7rem;font-weight:400}
+.qrow.q-jump-target{background:var(--warn-soft);border-radius:8px;outline:2px solid var(--pri);outline-offset:-2px}
 .qhead{display:flex;gap:6px;font-size:.72rem;color:var(--muted);padding:4px 0}
 svg text{font-family:inherit}
 .hide{display:none}
@@ -1444,6 +1448,29 @@ $('#view').addEventListener('input',e=>{const el=e.target;if(el.dataset.k!=='h'|
 const qHide=name=>name.includes((S.qq||'').trim())?'':'display:none';
 $('#view').addEventListener('input',e=>{if(e.target.id!=='qSearch')return;S.qq=e.target.value;
   document.querySelectorAll('[data-qn]').forEach(el=>el.style.display=el.dataset.qn.includes(S.qq.trim())?'':'none')});
+function missingGrowthHtml(list=byCls(sorted())){
+  const month=S.qdate.slice(0,7),measure=new Map();
+  for(const r of S.records){
+    if(String(r.date||'').slice(0,7)!==month)continue;
+    const m=measure.get(r.sid)||{h:false,w:false};
+    m.h=m.h||hv(r,'h');m.w=m.w||hv(r,'w');measure.set(r.sid,m);
+  }
+  const missing=list.filter(st=>{const m=measure.get(st.id);return !m?.h||!m?.w});
+  return `<section class="card"><h2>📏 미측정자 명단 <span class="meta">${missing.length}명</span></h2><div class="note" style="margin:0 0 8px">${esc(month)} · ${esc(S.cls)} · 키·몸무게 저장 기록 기준. 이름을 누르면 키 입력칸으로 이동해요.</div><div class="q-missing-list">${missing.map(st=>{const m=measure.get(st.id),label=!m?.h&&!m?.w?'키·몸무게':!m.h?'키':'몸무게';return `<button type="button" class="btn ghost sm" data-qjump="${esc(st.id)}" ${busy?'disabled':''}><b>${esc(st.name)}</b><small>${esc(st.cls||'')} · ${label} 미측정</small></button>`}).join('')||'<div class="note">이달 키·몸무게 측정을 모두 완료했어요.</div>'}</div></section>`;
+}
+function jumpToGrowth(sid){
+  if(busy)return;
+  const st=S.students.find(x=>x.id===sid);if(!st)return;
+  if(S.tab==='quick')qDraft();
+  S.tab='quick';S.sel=null;S.qq='';
+  if(S.cls!=='전체'&&st.cls!==S.cls)S.cls='전체';
+  renderAdmin();
+  const input=[...document.querySelectorAll('input[data-q][data-k="h"]')].find(el=>el.dataset.q===sid);
+  if(!input){toast('입력칸을 찾지 못했어요');return}
+  const row=input.closest('.qrow');row?.classList.add('q-jump-target');
+  input.scrollIntoView({block:'center',inline:'nearest'});
+  try{input.focus({preventScroll:true})}catch(e){input.focus()}
+}
 function vQuick(){
   const l=byCls(sorted());
   const ex=sid=>S.records.find(r=>r.sid===sid&&r.date===S.qdate)||{};
@@ -1451,7 +1478,7 @@ function vQuick(){
   const days=[...new Set(inMon.map(r=>r.date))].sort(),cnt=d=>new Set(inMon.filter(r=>r.date===d).map(r=>r.sid)).size;
   const other=sid=>inMon.filter(r=>r.sid===sid&&r.date!==S.qdate).sort((a,b)=>a.date<b.date?1:-1)[0]||null; // 이 날 안 쟀으면 같은 달 가장 최근 기록
   const cols=['h','w',...(S.qfit?FK:[])];const lab={h:'키',w:'몸무게',...Object.fromEntries(FIT.map(f=>[f.k,f.s]))};
-  return`<input type="date" id="qDate" value="${S.qdate}" style="margin-bottom:10px"><input type="search" id="qSearch" placeholder="이름 검색" aria-label="이름 검색" value="${esc(S.qq||'')}" style="margin-bottom:10px">${chips()}
+  return`${missingGrowthHtml(l)}<input type="date" id="qDate" value="${S.qdate}" style="margin-bottom:10px"><input type="search" id="qSearch" placeholder="이름 검색" aria-label="이름 검색" value="${esc(S.qq||'')}" style="margin-bottom:10px">${chips()}
   ${days.length?`<div class="chips" style="flex-wrap:wrap" role="group" aria-label="이달 측정한 날"><span class="meta" style="align-self:center">${+mon.slice(5)}월 측정한 날</span>${days.map(d=>`<button type="button" class="chip ${d===S.qdate?'on':''}" data-qday="${d}">${md(d)} · ${cnt(d)}명</button>`).join('')}</div>`:''}
   <div class="note" style="margin:0 0 8px">키·몸무게 옆으로 밀면 <b>체력 5종목</b> 칸이 있어요 (10m·멀리뛰기·윗몸·모아·번갈아).</div><div class="card" style="overflow-x:auto"><div style="min-width:${S.qfit?600:0}px">
    <div class="qhead"><div class="qname" style="flex:1;min-width:64px">이름</div><div style="width:40px;text-align:center">사진</div>${cols.map(c=>`<div style="width:${c==='h'?74:64}px;text-align:center">${lab[c]||c}</div>`).join('')}</div>
@@ -1466,11 +1493,11 @@ function vQuick(){
 function reportGroups(l){const hasRecord=s=>recsOf(s.id).some(r=>hv(r,'h')||hv(r,'w')||(!isPreschool(s)&&hasFit(r)));const pending=l.filter(hasRecord);return {pending,uploaded:pending.filter(s=>s.publishedAt),missing:l.filter(s=>!hasRecord(s)),phone:l.filter(s=>!phonesOf(s).length),unpublished:pending.filter(s=>!s.publishedAt||!phonesOf(s).length)}}
 const REPORT_GROUP_LABEL={uploaded:'올린 원생',missing:'측정 기록 없음',phone:'번호 없음',unpublished:'미게시 원생'};
 const reportMatch=(s,q)=>{const n=normName(q||'');return !n||normName(s.name).includes(n)||(/^\d+$/.test(n)&&phonesOf(s).some(p=>digits(p).includes(n)))};
-function reportGroupSheet(key){const list=reportGroups(byCls(sorted()))[key];if(!list)return;const bg=sheet(`<h3>${REPORT_GROUP_LABEL[key]} ${list.length}명</h3><div class="note">${esc(S.cls)} 기준 · 이름을 누르면 원생 정보를 확인할 수 있어요.</div><div style="max-height:58vh;overflow:auto">${list.map(s=>`<button type="button" class="btn ghost full" data-rstudent="${esc(s.id)}" style="text-align:left;margin-top:6px"><b>${esc(s.name)}</b> <span class="meta">${[s.cls,s.grade,isPreschool(s)?'성장기록만':''].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')||'<div class="empty">해당 원생이 없어요.</div>'}</div><button class="btn full" data-rclose style="margin-top:12px">닫기</button>`);bg.querySelector('[data-rclose]').onclick=()=>bg.remove();bg.querySelectorAll('[data-rstudent]').forEach(b=>b.onclick=()=>{bg.remove();studentSheet(b.dataset.rstudent)})}
+function reportGroupSheet(key){const list=reportGroups(byCls(sorted()))[key];if(!list)return;const bg=sheet(`<h3>${REPORT_GROUP_LABEL[key]} ${list.length}명</h3><div class="note">${esc(S.cls)} 기준 · 이름을 누르면 ${key==='missing'?'키 입력칸으로 이동해요.':'원생 정보를 확인할 수 있어요.'}</div><div style="max-height:58vh;overflow:auto">${list.map(s=>`<button type="button" class="btn ghost full" data-rstudent="${esc(s.id)}" style="text-align:left;margin-top:6px"><b>${esc(s.name)}</b> <span class="meta">${[s.cls,s.grade,isPreschool(s)?'성장기록만':''].filter(Boolean).map(esc).join(' · ')}</span></button>`).join('')||'<div class="empty">해당 원생이 없어요.</div>'}</div><button class="btn full" data-rclose style="margin-top:12px">닫기</button>`);bg.querySelector('[data-rclose]').onclick=()=>bg.remove();bg.querySelectorAll('[data-rstudent]').forEach(b=>b.onclick=()=>{bg.remove();if(key==='missing')jumpToGrowth(b.dataset.rstudent);else studentSheet(b.dataset.rstudent)})}
 function vReport(){
   const l=byCls(sorted()),groups=reportGroups(l),pending=groups.pending;
   const q=S.reportSearch||'';
-  return`<input type="search" id="reportSearch" aria-label="리포트 원생 검색" placeholder="이름·번호 검색" value="${esc(q)}" style="margin-bottom:10px">${chips()}<div class="card"><h2>📊 학부모 리포트 올리기</h2>
+  return`${missingGrowthHtml(l)}<input type="search" id="reportSearch" aria-label="리포트 원생 검색" placeholder="이름·번호 검색" value="${esc(q)}" style="margin-bottom:10px">${chips()}<div class="card"><h2>📊 학부모 리포트 올리기</h2>
   <div class="stats">${[['올림','uploaded'],['측정 기록 없음','missing'],['번호 없음','phone']].map(([label,key])=>`<button type="button" class="stat" data-rgroup="${key}" style="font:inherit;color:inherit;cursor:pointer;min-width:0"><b>${groups[key].length}</b><span>${label} ›</span></button>`).join('')}</div>
   <button type="button" class="btn ghost full" data-rgroup="unpublished" style="margin-bottom:8px">미게시 원생 ${groups.unpublished.length}명 보기</button>
   <div class="note">숫자를 누르면 해당 원생 명단을 확인할 수 있어요. 유치부는 키·몸무게만 측정해요.</div>
@@ -2733,6 +2760,7 @@ $('#view').addEventListener('click',e=>{
     const bg=sheet(`<h3>${names.length}명을 삭제할까요?</h3><div class="note" style="margin-top:0">${names.slice(0,30).map(esc).join(', ')}${names.length>30?' 외 '+(names.length-30)+'명':''}</div><div class="banner" style="margin-top:10px">측정 기록과 학부모 리포트도 함께 지워지고 되돌릴 수 없어요.</div><div class="row" style="margin-top:14px"><button class="btn ghost grow" id="dX">취소</button><button class="btn danger grow" id="dOk">${names.length}명 삭제</button></div>`);
     bg.querySelector('#dX').onclick=()=>bg.remove();bg.querySelector('#dOk').onclick=()=>{bg.remove();deleteMany(new Set(S.sel))};return}
   if(t.dataset.cls!==undefined){if(S.tab==='quick')qDraft();S.cls=t.dataset.cls;return renderAdmin()}
+  if(t.dataset.qjump)return jumpToGrowth(t.dataset.qjump);
   if(t.dataset.qday){qDraft();S.qd={};S.qdate=t.dataset.qday;return renderAdmin()}
   if(t.id==='newS')return studentSheet(null);
   if(t.dataset.edit)return studentSheet(t.dataset.edit);
