@@ -2219,7 +2219,7 @@ async function verifyNoticeWriter(uid){
 // Local, deterministic classification. No external AI API or new data access.
 const STAFF_NOTE_CATEGORIES=['결석','지각','조퇴','시간 변경','차량 변동','등·하원','상담·업무','지도진 공지','기타'];
 function staffNoteCategory(t){
-  const tests=[['결석',/결석|못\s*(?:가|오|갑|옵|나오)|(?:수업|등원)\s*(?:쉬|불참)|쉬겠습니다|안\s*(?:갑니다|옵니다)/],['지각',/지각|늦게|늦을|늦겠/],['조퇴',/조퇴|일찍\s*(?:하원|귀가|가|나가)/],['시간 변경',/시간\s*(?:변경|변동|조정)|(?:수업|스케줄|일정|부)\s*(?:변경|변동|조정)|\d+\s*시부\s*(?:로|에\s*변경)|다른\s*(?:시간|부)/],['차량 변동',/차량|도보|걸어서|걸어\s*(?:등원|하원|가|오)|픽업|태워|데리러|직접\s*(?:등원|하원)/],['상담·업무',/상담|준비|확인\s*부탁|회의|업무|공지|전달\s*부탁|수업\s*전|청소|정리/]];
+  const tests=[['결석',/결석|못\s*(?:가|오|갑|옵|나오)|(?:수업|등원)\s*(?:쉬|불참)|쉬겠습니다|안\s*(?:갑니다|옵니다)/],['지각',/지각|늦게|늦을|늦겠/],['조퇴',/조퇴|일찍\s*(?:하원|귀가|가|나가)/],['시간 변경',/시간\s*(?:변경|변동|조정)|(?:수업|스케줄|일정|부)\s*(?:변경|변동|조정)|\d+\s*시부\s*(?:로|에\s*변경)|다른\s*(?:시간|부)|\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?\s*부\s*(?:바로|수업|참여|등원|시작)/],['차량 변동',/차량|도보|걸어서|걸어\s*(?:등원|하원|가|오|올|갈)|픽업|태워|데리러|직접\s*(?:등원|하원)/],['상담·업무',/상담|준비|확인\s*부탁|회의|업무|공지|전달\s*부탁|수업\s*전|청소|정리/]];
   const found=tests.filter(([,p])=>p.test(t)).map(([k])=>k);
   return found.length?found.join(' / '):/등원|하원|등하원|귀가/.test(t)?'등·하원':'기타';
 }
@@ -2232,10 +2232,27 @@ function staffNoteNames(text,students){
   for(const item of tokens){let p=-1;while((p=text.indexOf(item.token,p+1))>=0){const end=p+item.token.length;if(occupied.some(([a,b])=>p<b&&end>a))continue;
     const before=text[p-1]||'',after=text.slice(end);
     if(/[가-힣a-zA-Z0-9]/.test(before))continue;
-    if(item.alias&&/^[가-힣a-zA-Z0-9]/.test(after)&&!/^(?:이가|이랑|이는|이도|이|가|은|는|을|를|와|과|도|랑|하고|에게|의)(?:$|[^가-힣a-zA-Z0-9])/.test(after))continue;
+    if(item.alias&&/^[가-힣a-zA-Z0-9]/.test(after)&&!/^(?:이가|이랑|이는|이도|이만|이는|이에게|이|가|은|는|을|를|와|과|도|만|랑|하고|에게|의)(?:$|[^가-힣a-zA-Z0-9])/.test(after))continue;
     occupied.push([p,end]);hits.push({...item,p,duplicate:list.filter(n=>n===item.name).length>1});
   }}
   return hits.sort((a,b)=>a.p-b.p).filter((x,i,a)=>a.findIndex(y=>y.name===x.name)===i);
+}
+// Conservative sentence-level formatting: transform only clearly matched phrases.
+function tidyStaffNote(block){
+  const pieces=block.split(/\n+|(?<=[.!?。])\s+(?=[가-힣0-9])/).map(x=>x.trim()).filter(Boolean);
+  const out=pieces.map(p=>{
+    const t=p.replace(/[\s.!?。~^]+$/g,'').trim();
+    // Keep explicit subject, exclusivity, date and request status; never infer a pickup time.
+    let m=t.match(/^(?:(?:상담)?실장님|사범님|관장님|큰사범님)?\s*([가-힣]{2,8}(?:\s*만)?)\s+(오늘|내일)?\s*등원\s*차량\s*(지도|지원|운행)\s*(?:해\s*주실\s*수\s*있을까요|해\s*주실\s*수\s*있나요|부탁드립니다|부탁드려요|해주세요)$/);
+    if(m)return '등원 차량: '+[m[2],m[1],'차량 '+m[3]+' 요청'].filter(Boolean).join(' ');
+    m=t.match(/^((?:(?:오전|오후)\s*)?\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?\s*부)\s*바로\s*(?:한다(?:고\s*(?:합니다|해요))?|수업(?:한다고\s*(?:합니다|해요))?|참여(?:한다고\s*(?:합니다|해요))?)$/);
+    if(m)return '수업: '+m[1]+' 바로 수업 예정';
+    m=t.match(/^수업\s*(?:끝나면|마치면|후|종료\s*후)\s*(집(?:으로|에|까지)?)\s*걸어\s*(?:올\s*거예요|올\s*거에요|갈\s*거예요|갈\s*거에요|온다고\s*합니다|간다고\s*합니다|옵니다|갑니다|갈게요|올게요)$/);
+    if(m)return '하원: 수업 후 '+m[1]+' 도보 귀가 예정';
+    // Unrecognized or qualified sentences remain verbatim.
+    return p;
+  });
+  return out.join('\n');
 }
 function classifyStaffNotes(raw,students){
   const text=String(raw||'').normalize('NFKC').replace(/\r\n?/g,'\n').trim();
@@ -2247,15 +2264,15 @@ function classifyStaffNotes(raw,students){
     for(const part of pieces){
       const names=staffNoteNames(part,students),prev=blocks.at(-1);
       // Continuation lines retain the previous subject. New named lines start a new task.
-      if(prev&&(/^(?:실장님|사범님|원장님|상담실장님)[.!]?$/.test(prev)||!names.length&&(/^(?:다음\s*주|내일도|이후|그리고|또한|나머지|두\s*명|둘\s*다|모두|추가로|변경\s*후|기존대로)/.test(part)||/(?:하구요|하고요|이며|이고|하고|해서|하셔서|라서|해서요|다음은)[,.]?\s*$/.test(prev)))){blocks[blocks.length-1]+='\n'+part}
+      if(prev&&(/^(?:실장님|사범님|원장님|상담실장님)[.!]?$/.test(prev)||!names.length&&(/^(?:다음\s*주|내일도|이후|그리고|또한|나머지|두\s*명|둘\s*다|모두|추가로|변경\s*후|기존대로|\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?\s*부|수업\s*(?:끝|마치|후|종료)|하원\s*(?:은|할|시)|등원\s*(?:은|할|시))/.test(part)||/(?:하구요|하고요|이며|이고|하고|해서|하셔서|라서|해서요|다음은)[,.]?\s*$/.test(prev)))){blocks[blocks.length-1]+='\n'+part}
       else blocks.push(part);
     }
   }
   const rows=[];
   for(const block of blocks){
-    const names=staffNoteNames(block,students),category=staffNoteCategory(block);
-    if(!names.length){rows.push({subject:'',category,text:block,review:category!=='기타'&&category!=='상담·업무'?'원생 이름 미확인 — 원문을 확인해 주세요.':''});continue}
-    for(const hit of names)rows.push({subject:hit.name,category,text:block,review:[hit.alias?'이름 일부 일치 — 원생 확인':null,hit.duplicate?'동명이인 확인':null,names.length>1?'여러 원생이 포함된 원문 — 이 원생에게 해당하는 내용인지 확인':null].filter(Boolean).join(' · ')});
+    const names=staffNoteNames(block,students),category=staffNoteCategory(block),body=tidyStaffNote(block);
+    if(!names.length){rows.push({subject:'',category,text:body,review:category!=='기타'&&category!=='상담·업무'?'원생 이름 미확인 — 원문을 확인해 주세요.':''});continue}
+    for(const hit of names)rows.push({subject:hit.name,category,text:body,review:[hit.alias?'이름 일부 일치 — 원생 확인':null,hit.duplicate?'동명이인 확인':null,names.length>1?'여러 원생이 포함된 원문 — 이 원생에게 해당하는 내용인지 확인':null].filter(Boolean).join(' · ')});
   }
   return rows;
 }
@@ -2288,19 +2305,20 @@ function staffNoteLabelHtml(label){
 function ownerNoticeSheet(mode='auto'){
   if(!canWriteNotice()||mode==='general'&&!S.owner)return;
   const uid=S.user.uid,general=mode==='general',direct=mode==='direct',writerTitle=S.owner?'큰사범님':staffDisplay(S.myName||'상담실장님');
-  const bg=sheet(`<h3>${general?'📢 큰사범님 공지 작성':'💬 '+esc(writerTitle)+' 전달사항 작성'}</h3><div class="note">${general||direct?'전체 지도진에게 전달하는 글이에요. 원문 그대로 등록하며 지도진마다 개별 확인을 기록해요.':'카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 띠·급수까지 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.'}</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="${general||direct?'예) 오늘 수업 후 지도진 회의 진행합니다.':'예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원'}" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>${general?'공지 확인':direct?'내용 확인':'자동 정리'}</button></div><div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
+  const bg=sheet(`<h3>${general?'📢 큰사범님 공지 작성':'💬 '+esc(writerTitle)+' 전달사항 작성'}</h3><div class="note">${general?'전체 지도진에게 전달하는 글이에요. 원문 그대로 등록하며 지도진마다 개별 확인을 기록해요.':'카톡 내용을 한 번에 붙여넣거나 한 건씩 적어 주세요. 원생 명단을 대조해 띠·급수까지 자동 정리하고, 각 건마다 따로 확인 체크할 수 있어요.'}</div><label>전달할 내용</label><textarea id="ownerMemo" maxlength="3000" placeholder="${general||direct?'예) 오늘 수업 후 지도진 회의 진행합니다.':'예) 김○○ 이○○ 오늘 결석\n최○○ 5시부 도보 등원'}" style="min-height:180px"></textarea><div class="meta" id="ownerMemoCount">0 / 3000</div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost grow" data-owner-cancel>닫기</button><button type="button" class="btn grow" data-owner-analyze>${general?'공지 확인':'자동 정리'}</button></div>${direct?'<button type="button" class="btn ghost full" data-owner-raw style="margin-top:8px">원문 그대로 등록하기</button>':''}<div id="ownerPreview"></div><div class="note" id="ownerStatus" role="status"></div>`);
   const memo=bg.querySelector('#ownerMemo'),analyze=bg.querySelector('[data-owner-analyze]'),cancel=bg.querySelector('[data-owner-cancel]'),status=bg.querySelector('#ownerStatus'),preview=bg.querySelector('#ownerPreview');
-  let sending=false,rows=[],source='';
+  let sending=false,rows=[],source='',rawDirect=false;
   function sync(){preview.querySelectorAll('[data-note-row]').forEach(el=>{const r=rows[+el.dataset.noteRow];if(r){r.subject=el.querySelector('[data-subject]').value.trim();r.rank=staffNoteRank(r.subject,S.students||[]).label;r.category=el.querySelector('[data-category]').value.trim();r.text=el.querySelector('[data-body]').value}})}
   function draw(){
     if(!rows.length){preview.innerHTML='';return}
-    if(direct){preview.innerHTML=`<h3 style="margin-top:16px">전달사항 확인</h3><div data-note-row="0"><input type="hidden" data-subject value=""><input type="hidden" data-category value="지도진 전달사항"><textarea data-body style="min-height:100px">${esc(rows[0].text)}</textarea><div class="meta" data-note-rank hidden></div><div class="meta" data-size></div></div><button type="button" class="btn full" data-owner-send style="margin-top:8px">전달사항 등록</button>`;updateCounts();return}
+    if(rawDirect){preview.innerHTML=`<h3 style="margin-top:16px">전달사항 확인</h3><div data-note-row="0"><input type="hidden" data-subject value=""><input type="hidden" data-category value="지도진 전달사항"><textarea data-body style="min-height:100px">${esc(rows[0].text)}</textarea><div class="meta" data-note-rank hidden></div><div class="meta" data-size></div></div><button type="button" class="btn full" data-owner-send style="margin-top:8px">전달사항 등록</button>`;updateCounts();return}
     preview.innerHTML=`<h3 style="margin-top:16px">정리 결과 ${rows.length}건</h3><div class="note">분류와 이름·급수를 확인하고 필요하면 수정해 주세요. 글마다 별도 알림으로 등록됩니다.</div>${rows.map((r,i)=>`<div class="card" data-note-row="${i}" style="margin-top:10px"><div class="row"><b class="grow">${i+1}번 전달사항</b><button type="button" class="btn ghost sm" data-remove="${i}">제외</button></div><div class="grid2"><div><label>원생·대상 (선택)</label><input data-subject maxlength="25" value="${esc(r.subject)}" placeholder="전체 / 이름"><div class="meta" data-note-rank style="margin-top:5px">${staffNoteRankHtml(r.subject,S.students||[])}</div></div><div><label>분류</label><input data-category list="staffNoteCats" maxlength="45" value="${esc(r.category)}"></div></div><label>전달 내용</label><textarea data-body style="min-height:90px">${esc(r.text)}</textarea>${r.review?`<div class="note" style="color:var(--bad)">${esc(r.review)}</div>`:''}<div class="meta" data-size></div></div>`).join('')}<datalist id="staffNoteCats">${STAFF_NOTE_CATEGORIES.map(t=>`<option value="${esc(t)}">`).join('')}</datalist><button type="button" class="btn ghost full" data-add-note style="margin-top:8px">＋ 전달사항 추가</button><button type="button" class="btn full" data-owner-send style="margin-top:8px">${rows.length}건 알림 등록</button>`;
     updateCounts();
   }
   function updateCounts(){sync();preview.querySelectorAll('[data-note-row]').forEach(el=>{const n=staffNoteMemo(rows[+el.dataset.noteRow]).length,box=el.querySelector('[data-size]');el.querySelector('[data-note-rank]').innerHTML=staffNoteRankHtml(rows[+el.dataset.noteRow].subject,S.students||[]);box.textContent=n+' / 200자'+(n>200?' · 내용을 줄이거나 나눠 주세요':'');box.style.color=n>200?'var(--bad)':''})}
   memo.oninput=()=>{bg.querySelector('#ownerMemoCount').textContent=memo.value.length+' / 3000';if(rows.length&&memo.value!==source){rows=[];preview.innerHTML='';status.textContent=direct?'원문을 수정했어요. 다시 내용을 확인해 주세요.':'원문을 수정했어요. 다시 자동 정리해 주세요.'}};
-  analyze.onclick=()=>{if(sending)return;source=memo.value;rows=general||direct?(source.trim()?[{subject:'',category:general?'지도진 공지':'지도진 전달사항',text:source.trim(),review:''}]:[]):classifyStaffNotes(source,S.students||[]);if(!rows.length){status.textContent='전달할 내용을 입력해 주세요.';draw();return}status.textContent=rows.length>40?'한 번에 40건까지 등록할 수 있어요. 일부를 제외하거나 나누어 등록해 주세요.':direct?'내용을 확인하고 전달사항 등록을 눌러 주세요.':'정리만 완료됐어요. 아래 알림 등록 버튼을 눌러야 지도진에게 전달됩니다.';draw()};
+  function analyzeNotice(raw=false){if(sending)return;rawDirect=direct&&raw;source=memo.value;rows=general||rawDirect?(source.trim()?[{subject:'',category:general?'지도진 공지':'지도진 전달사항',text:source.trim(),review:''}]:[]):classifyStaffNotes(source,S.students||[]);if(!rows.length){status.textContent='전달할 내용을 입력해 주세요.';draw();return}status.textContent=rows.length>40?'한 번에 40건까지 등록할 수 있어요. 일부를 제외하거나 나누어 등록해 주세요.':rawDirect?'내용을 확인하고 전달사항 등록을 눌러 주세요.':'정리만 완료됐어요. 아래 알림 등록 버튼을 눌러야 지도진에게 전달됩니다.';draw()}
+  analyze.onclick=()=>analyzeNotice();const rawButton=bg.querySelector('[data-owner-raw]');if(rawButton)rawButton.onclick=()=>analyzeNotice(true);
   preview.addEventListener('input',updateCounts);
   cancel.onclick=()=>{if(!sending){bg.remove();if(isAdminPage()&&loaded)renderAdmin()}};
   bg.addEventListener('click',e=>{if(e.target===bg&&sending)e.stopImmediatePropagation()},true);
