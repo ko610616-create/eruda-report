@@ -2206,7 +2206,7 @@ const myId=()=>S.user?.uid||'me';
 const seenNotice=n=>!!(n.checkedBy||{})[myId()];
 const isOwnerNotice=n=>typeof n.key==='string'&&/^(?:owner|staff-note):[^:]+$/.test(n.key);
 const noticeAuthor=n=>String(n.key||'').split(':').slice(1).join(':');
-const ownerNoticeUnread=n=>isOwnerNotice(n)&&noticeAuthor(n)!==myId()&&!seenNotice(n);
+const ownerNoticeUnread=n=>isOwnerNotice(n)&&!seenNotice(n);
 const unseenCount=()=>(S.notices||[]).filter(n=>isOwnerNotice(n)?ownerNoticeUnread(n):!seenNotice(n)).length;
 const canWriteNotice=()=>isAdminPage()&&loaded&&!!S.user&&auth.currentUser?.uid===S.user.uid&&(S.owner===true||S.canNoticeWrite===true);
 async function verifyNoticeWriter(uid){
@@ -2238,7 +2238,11 @@ function staffNoteNames(text,students,all=false){
   const ordered=hits.sort((a,b)=>a.p-b.p);return all?ordered:ordered.filter((x,i,a)=>a.findIndex(y=>y.name===x.name)===i);
 }
 // Conservative sentence-level formatting: transform only clearly matched phrases.
+function cleanStaffNoteTail(value){
+  return String(value||'').replace(/((?:합니다|됩니다|입니다|랍니다|갑니다|옵니다|해요|예요|에요|어요|했어요|했습니다|부탁드립니다)[.!?。~^]*)\s*(?:상담실장님|실장님|큰사범님|사범님|관장님|원장님)[.!?。~^\s]*$/,'$1').trim();
+}
 function tidyStaffNote(block){
+  block=cleanStaffNoteTail(block);
   const pieces=block.split(/\n+|(?<=[.!?。])\s+(?=[가-힣0-9])/).map(x=>x.trim()).filter(Boolean);
   const out=pieces.map(p=>{
     const t=p.replace(/[\s.!?。~^]+$/g,'').trim();
@@ -2384,20 +2388,59 @@ function ownerNoticeSheet(mode='auto'){
   });
 }
 function noticeReaders(x){
-  const author=noticeAuthor(x),checks=x.checkedBy||{},who=Object.entries(checks).filter(([id,name])=>id!==author&&!!name);
-  const staff=(S.staff||[]).filter(s=>s.approved&&s.id!==author);
-  const eligible=S.owner?[...staff,...(myId()===author||staff.some(s=>s.id===myId())?[]:[{id:myId(),name:'큰사범님'}])]:[];
+  const checks=x.checkedBy||{};
+  const staff=[...new Map((S.staff||[]).filter(s=>s.approved&&s.id).map(s=>[s.id,s])).values()];
+  const eligible=S.owner?[...staff.filter(s=>s.id!==myId()),{id:myId(),name:'큰사범님'}]:[];
+  const who=Object.entries(checks).filter(([id,name])=>!!name&&(!S.owner||eligible.some(s=>s.id===id)));
   return {who,eligible,yes:eligible.filter(s=>!!checks[s.id]),no:eligible.filter(s=>!checks[s.id])};
+}
+function noticeReaderLabel(s,eligible){
+  const name=staffDisplay(s.name);
+  if(eligible.filter(x=>staffDisplay(x.name)===name).length<2)return name;
+  const login=s.email?staffVisibleId(s.email):'';
+  const sameLogin=eligible.filter(x=>staffDisplay(x.name)===name&&(x.email?staffVisibleId(x.email):'')===login).length>1;
+  return name+' ('+(login||'계정')+(sameLogin||!login?' · '+String(s.id).slice(-4):'')+')';
+}
+function canEditStaffNotice(n){return isOwnerNotice(n)&&(S.owner===true||canWriteNotice()&&noticeAuthor(n)===myId())}
+async function editStaffNotice(id){
+  const n=(S.notices||[]).find(x=>x.id===id);if(!n||!canEditStaffNotice(n))return;
+  const uid=myId(),parts=staffNoteParts(n.memo),fields=parts.label.split(' · '),subject=fields[1]||'',rank=fields.slice(2).join(' · ');
+  const bg=sheet(`<h3>전달사항 수정</h3>${subject?'<div class="note">'+esc(subject)+(rank?' · '+esc(rank):'')+'</div>':''}<label>분류</label><input id="editNoticeCategory" maxlength="45" value="${esc(fields[0]||'지도진 전달사항')}"><label>내용</label><textarea id="editNoticeBody" style="min-height:160px">${esc(cleanStaffNoteTail(parts.body))}</textarea><div class="meta" id="editNoticeSize"></div><div class="note">내용을 수정하면 기존 확인 체크가 초기화됩니다. 원생과 작성 날짜는 유지돼요.</div><div class="row"><button class="btn ghost grow" data-edit-close>닫기</button><button class="btn grow" data-edit-save>수정 저장</button></div><div class="note" role="status" id="editNoticeStatus"></div>`);
+  const cat=bg.querySelector('#editNoticeCategory'),body=bg.querySelector('#editNoticeBody'),size=bg.querySelector('#editNoticeSize'),status=bg.querySelector('#editNoticeStatus'),save=bg.querySelector('[data-edit-save]'),close=bg.querySelector('[data-edit-close]');
+  const row=()=>({category:cat.value.trim(),subject,rank,text:body.value.trim()});let busy=false;
+  const count=()=>{size.textContent=staffNoteMemo(row()).length+' / 200자';size.style.color=staffNoteMemo(row()).length>200?'var(--bad)':''};cat.oninput=body.oninput=count;count();
+  close.onclick=()=>{if(!busy)bg.remove()};bg.addEventListener('click',e=>{if(busy&&e.target===bg)e.stopImmediatePropagation()},true);
+  save.onclick=async()=>{if(busy||myId()!==uid||!canEditStaffNotice(n))return;
+    const v=row(),memo=staffNoteMemo(v);if(!v.category||!v.text||/[\[\]\n]/.test(v.category)||memo.length>200){status.textContent='분류와 내용 및 200자 제한을 확인해 주세요.';return}
+    if(memo===n.memo){bg.remove();return}
+    if(!confirm('수정하고 확인 체크를 초기화할까요?'))return;
+    busy=true;[cat,body,save,close].forEach(e=>e.disabled=true);status.textContent='저장 중…';
+    const ref=F.doc(db,'notices',id),replacement=F.doc(F.collection(db,'notices'));
+    try{
+      let savedId=id;
+      const verify=d=>{if(!d.exists()||d.data().memo!==n.memo||d.data().key!==n.key)throw Error('다른 곳에서 수정되었어요. 다시 열어 주세요.')};
+      try{await F.runTransaction(db,async tx=>{const d=await tx.get(ref);verify(d);tx.update(ref,{memo,checkedBy:{}})})}
+      catch(e){
+        // Existing deployments may permit only checkedBy updates. Owners can atomically replace
+        // their own notices using the existing create/delete permissions, without touching other posts.
+        if(!String(e?.code||'').includes('permission-denied')||!S.owner||n.key!=='owner:'+uid)throw e;
+        await F.runTransaction(db,async tx=>{const d=await tx.get(ref);verify(d);const old=d.data();tx.set(replacement,{key:old.key,name:old.name,type:old.type,date:old.date,memo,createdAt:old.createdAt,checked:false});tx.delete(ref)});savedId=replacement.id;
+      }
+      if(myId()===uid){S.notices=(S.notices||[]).filter(x=>x.id!==id&&x.id!==savedId);S.notices.push({...n,id:savedId,memo,checkedBy:{}});if(isAdminPage()&&loaded)renderAdmin();toast('전달사항을 수정했어요. 확인 체크를 초기화했어요.')}
+      bg.remove();
+    }catch(e){console.error(e);status.textContent=String(e?.code||'').includes('permission-denied')?'수정 권한이 아직 서버에 적용되지 않았어요. 기존 글은 유지됩니다.':'수정하지 못했어요. '+(e?.message||why(e))}
+    finally{busy=false;[cat,body,save,close].forEach(e=>e.disabled=false)}
+  };
 }
 function noticePeopleSheet(id){
   const x=(S.notices||[]).find(n=>n.id===id&&isOwnerNotice(n));if(!x)return;
-  const {who,yes,no}=noticeReaders(x);
-  const bg=sheet(`<h3>확인한 지도진 ${who.length}명</h3><div class="note">${esc(x.memo)}</div>${(S.owner?yes.map(s=>staffDisplay(s.name)):who.map(([,name])=>staffDisplay(name))).map(n=>`<div class="item">✓ ${esc(n)}</div>`).join('')||'<div class="empty">아직 확인한 사람이 없어요.</div>'}${S.owner?`<h3 style="margin-top:16px">미확인 ${no.length}명</h3>${no.map(s=>`<div class="item">${esc(staffDisplay(s.name))}</div>`).join('')||'<div class="note">모두 확인했어요.</div>'}`:''}<button class="btn full" data-x style="margin-top:12px">닫기</button>`);
+  const {who,eligible,yes,no}=noticeReaders(x);
+  const bg=sheet(`<h3>확인한 지도진 ${who.length}명</h3><div class="note">${esc(x.memo)}</div>${(S.owner?yes.map(s=>noticeReaderLabel(s,eligible)):who.map(([,name])=>staffDisplay(name))).map(n=>`<div class="item">✓ ${esc(n)}</div>`).join('')||'<div class="empty">아직 확인한 사람이 없어요.</div>'}${S.owner?`<h3 style="margin-top:16px">미확인 ${no.length}명</h3>${no.map(s=>`<div class="item">${esc(noticeReaderLabel(s,eligible))}</div>`).join('')||'<div class="note">모두 확인했어요.</div>'}`:''}<button class="btn full" data-x style="margin-top:12px">닫기</button>`);
   bg.querySelector('[data-x]').onclick=()=>{bg.remove();if(isAdminPage()&&loaded)renderAdmin()};
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
-    const parts=staffNoteParts(x.memo),subject=(parts.label.split(' · ')[1]||'').trim(),writer=x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name),count=who.length,check=own||mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
-    return `<article class="item" style="display:block;padding:12px 0"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" ${subject?'style="font-size:1.16rem;overflow-wrap:anywhere"':''}>${esc(subject||writer)}</b><div class="meta" style="text-align:right;flex-shrink:0">${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}${subject?`<div>작성: ${esc(writer)}</div>`:''}</div></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label,!!subject)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(staffDisplay(s.name))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
+    const parts=staffNoteParts(x.memo),subject=(parts.label.split(' · ')[1]||'').trim(),writer=x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name),count=who.length,check=mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
+    return `<article class="item" style="display:block;padding:12px 0"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" ${subject?'style="font-size:1.16rem;overflow-wrap:anywhere"':''}>${esc(subject||writer)}</b><div class="meta" style="text-align:right;flex-shrink:0">${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}${subject?`<div>작성: ${esc(writer)}</div>`:''}</div></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label,!!subject)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(subject?cleanStaffNoteTail(parts.body):parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${canEditStaffNotice(x)?`<button type="button" class="btn ghost sm" data-nedit="${esc(x.id)}">수정</button>`:''}${S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">삭제</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(noticeReaderLabel(s,eligible))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`};
 function ownerNoticesHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
   return `<div class="card"><h2>💬 지도진 공지·전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?(S.owner?'<button type="button" class="btn full" id="ownerGeneralNotice" style="margin-bottom:8px">📢 큰사범님 공지 작성</button><button type="button" class="btn ghost full" id="staffDirectNotice" style="margin-bottom:8px">＋ 지도진 전달사항 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>':'<button type="button" class="btn full" id="staffDirectNotice" style="margin-bottom:8px">＋ 지도진 전달사항 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>'):''}${posts.map(staffNoticeRow).join('')||'<div class="empty">등록된 지도진 전달사항이 없어요. 새로 작성한 공지는 여기에 표시됩니다.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
@@ -2433,9 +2476,10 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#staffDirectNotice')){if(canWriteNotice())ownerNoticeSheet('direct');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
+  const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
-  const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&isOwnerNotice(n)&&noticeAuthor(n)===myId())return;
+  const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&seenNotice(n))return;
   const ref=F.doc(db,'notices',id);
   if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
   b.disabled=true;
