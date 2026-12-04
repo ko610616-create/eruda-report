@@ -943,13 +943,13 @@ function parentReport(demo=null){
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
-  const storyLikePending=new Set(),storyLikeStates=new Map(),storyLikeSubs=new Map();
-  const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;storyLikeSubs.forEach(f=>f());storyLikeSubs.clear();storyLikeStates.clear();if(!demo)shared=[]};
+  const storyLikePending=new Set(),storyLikeStates=new Map(),storyLikeSubs=new Map(),storyLikeFailed=new Map();
+  const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;storyLikeSubs.forEach(f=>f());storyLikeSubs.clear();storyLikeStates.clear();storyLikeFailed.clear();if(!demo)shared=[]};
   function paintStoryLikes(){
     document.querySelectorAll('[data-story-like]').forEach(b=>{
       const id=b.dataset.storyLike,liked=storyLikeStates.get(id),story=shared.find(s=>s.id===id);
-      b.disabled=liked===undefined||storyLikePending.has(id)||!story;
-      b.title=liked===undefined?'좋아요 연결 확인 중 또는 권한 미설정':(liked?'좋아요 취소':'좋아요');
+      b.disabled=storyLikePending.has(id)||!story;
+      b.title=liked===undefined?'눌러서 좋아요 상태 확인':(liked?'좋아요 취소':'좋아요');
       b.setAttribute('aria-pressed',String(liked===true));b.textContent=(liked?'♥':'♡')+' '+storyLikeCount(story);
     });
   }
@@ -957,24 +957,21 @@ function parentReport(demo=null){
     if(demo)return;
     const ids=new Set(stories.filter(s=>shared.some(x=>x.id===s.id)).map(s=>s.id));
     for(const [id,stop] of storyLikeSubs){if(!ids.has(id)){stop();storyLikeSubs.delete(id);storyLikeStates.delete(id)}}
-    for(const id of ids){if(!storyLikeSubs.has(id)){
-      storyLikeSubs.set(id,F.onSnapshot(F.doc(db,'stories',id,'likes',uid),snap=>{storyLikeStates.set(id,snap.exists());paintStoryLikes()},err=>{console.warn('story like read',err);storyLikeStates.delete(id);paintStoryLikes()}));
-    }}
+    for(const id of ids){
+      const expiry=shared.find(s=>s.id===id)?.expiresAt?.toMillis?.()||0;
+      if(storyLikeSubs.has(id)||storyLikeFailed.get(id)===expiry)continue;
+      storyLikeSubs.set(id,F.onSnapshot(F.doc(db,'stories',id,'likes',uid),snap=>{storyLikeFailed.delete(id);storyLikeStates.set(id,snap.exists());paintStoryLikes()},err=>{console.warn('story like read',err);storyLikeSubs.delete(id);storyLikeFailed.set(id,expiry);storyLikeStates.delete(id);paintStoryLikes()}));
+    }
     document.querySelectorAll('[data-story-like]').forEach(b=>b.onclick=async()=>{
       const id=b.dataset.storyLike;
-      if(storyLikePending.has(id)||!ids.has(id)||storyLikeStates.get(id)===undefined||auth.currentUser?.uid!==uid||state!=='ok')return;
-      const wanted=!storyLikeStates.get(id);storyLikePending.add(id);paintStoryLikes();
+      if(storyLikePending.has(id)||!ids.has(id)||auth.currentUser?.uid!==uid||state!=='ok')return;
+      storyLikePending.add(id);paintStoryLikes();
       try{
-        await F.runTransaction(db,async tx=>{
-          const post=F.doc(db,'stories',id),mine=F.doc(db,'stories',id,'likes',uid);
-          const p=await tx.get(post),m=await tx.get(mine);
-          if(!p.exists()||Date.parse(p.data().createdAt)<=Date.now()-CLASS_STORY_LIFETIME)throw Error('expired');
-          if(m.exists()===wanted)return;
-          const count=storyLikeCount(p.data());if(!wanted&&count<1)throw Error('invalid count');
-          if(wanted)tx.set(mine,{createdAt:F.serverTimestamp()});else tx.delete(mine);
-          tx.update(post,{likeCount:count+(wanted?1:-1)});
-        });
-      }catch(e){console.warn('story like write',e);toast('좋아요를 저장하지 못했어요. 다시 시도해 주세요.')}
+        const result=await toggleStoryLike(id,uid);
+        storyLikeStates.set(id,result.liked);storyLikeFailed.delete(id);
+        const item=shared.find(s=>s.id===id);if(item)item.likeCount=result.count;
+        if(active==='stories'&&state==='ok')bindStoryLikes(stories);
+      }catch(e){console.warn('story like write',e);toast(storyLikeError(e))}
       finally{storyLikePending.delete(id);paintStoryLikes()}
     });paintStoryLikes();
   }
@@ -1588,6 +1585,29 @@ function classStories(stories,now=Date.now()){
 }
 
 function storyLikeCount(story){return Number.isSafeInteger(story?.likeCount)&&story.likeCount>=0?story.likeCount:0}
+function storyLikeError(e){
+  if(e?.message==='expired')return '24시간이 지난 사진이에요.';
+  if(e?.message==='not initialized')return '좋아요 준비 중이에요. 지도진 스토리 화면을 다시 열어 주세요.';
+  if(e?.code==='permission-denied')return '좋아요 권한이 아직 연결되지 않았어요. 도장에 문의해 주세요.';
+  return '좋아요를 저장하지 못했어요. 다시 시도해 주세요.';
+}
+async function toggleStoryLike(id,userId){
+  if(auth.currentUser?.uid!==userId)throw Error('login changed');
+  let wanted;
+  return F.runTransaction(db,async tx=>{
+    const post=F.doc(db,'stories',id),mine=F.doc(db,'stories',id,'likes',userId);
+    const p=await tx.get(post);
+    if(!p.exists()||Date.parse(p.data().createdAt)<=Date.now()-CLASS_STORY_LIFETIME)throw Error('expired');
+    if(!p.data().expiresAt)throw Error('not initialized');
+    const m=await tx.get(mine),count=storyLikeCount(p.data());
+    if(wanted===undefined)wanted=!m.exists();
+    if(m.exists()===wanted)return {liked:wanted,count};
+    if(!wanted&&count<1)throw Error('invalid count');
+    if(wanted)tx.set(mine,{createdAt:F.serverTimestamp()});else tx.delete(mine);
+    const next=count+(wanted?1:-1);tx.update(post,{likeCount:next});
+    return {liked:wanted,count:next};
+  });
+}
 function reportStoriesHtml(stories,title='이루다 스토리',likeIds=new Set()){
   if(!stories.length)return '';
   return `<section class="card" id="reportStories" aria-label="${esc(title)}">
@@ -1728,12 +1748,33 @@ async function loadAdminStories(){
     return `<article style="margin-top:14px">
       <img src="${story.photo}" alt="이루다 스토리 사진" loading="lazy" style="display:block;width:100%;max-height:540px;object-fit:contain;border-radius:10px;background:var(--bg)">
       <div class="row" style="margin-top:8px"><span class="grow">${esc(time)}${story.by?` · <b>${esc(byName(story.by))}</b> 올림`:''}</span>
-        ${sharedStories.has(story.id)?`<span class="meta" aria-label="좋아요 수">♥ ${storyLikeCount(story)}</span>`:""}
+        ${sharedStories.has(story.id)?`<button type="button" class="btn ghost sm" data-admin-story-like="${esc(story.id)}" aria-label="좋아요" aria-pressed="false">♡ ${storyLikeCount(story)}</button>`:""}
         <a class="btn ghost sm" href="${story.photo}" download="eruda-story.jpg" style="text-decoration:none">다운로드</a>
         <button class="btn danger sm" data-delete-story="${esc(story.id)}">삭제</button>
       </div>
     </article>`;
   }).join('')||(snapshots.length&&snapshots.every(result=>result.status==='rejected')?'스토리를 불러오지 못했어요.':'현재 올라온 이루다 스토리가 없어요.');
+  const userId=auth.currentUser?.uid;
+  if(!userId)return;
+  panel.querySelectorAll('[data-admin-story-like]').forEach(button=>{
+    const id=button.dataset.adminStoryLike;
+    let revision=0;
+    F.getDoc(F.doc(db,'stories',id,'likes',userId)).then(snap=>{
+      if(revision||!button.isConnected)return;
+      button.setAttribute('aria-pressed',String(snap.exists()));
+      button.textContent=(snap.exists()?'♥':'♡')+' '+storyLikeCount(adminStories.get(id));
+    }).catch(e=>console.warn('admin story like read',e));
+    button.onclick=async()=>{
+      if(button.disabled||!isAdminPage())return;
+      revision++;button.disabled=true;
+      try{
+        const result=await toggleStoryLike(id,userId);
+        const story=adminStories.get(id);if(story)story.likeCount=result.count;
+        button.setAttribute('aria-pressed',String(result.liked));button.textContent=(result.liked?'♥':'♡')+' '+result.count;
+      }catch(e){console.warn('admin story like write',e);toast(storyLikeError(e))}
+      finally{button.disabled=false}
+    };
+  });
 }
 
 async function removeStory(student,id){
