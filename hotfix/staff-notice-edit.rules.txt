@@ -1,0 +1,28 @@
+// Add INSIDE existing match /notices/{id}. Do not replace deployed rules.
+// Verify the current rules and helper definitions in Firebase Console first.
+// Existing parent create/read/update/delete and push rules must remain unchanged.
+allow update: if request.auth != null
+  && resource.data.key is string
+  && resource.data.key.matches('^(owner|staff-note):[^:]+$')
+  && (
+    isOwner()
+    || (isStaff()
+      && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.noticeWrite == true
+      && resource.data.key == 'staff-note:' + request.auth.uid)
+  )
+  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memo','checkedBy'])
+  && request.resource.data.memo is string
+  && request.resource.data.memo.size() > 0
+  && request.resource.data.memo.size() <= 200
+  && request.resource.data.checkedBy is map
+  && request.resource.data.checkedBy.size() == 0;
+
+// Before publishing: back up current release and test owner editing internal notices,
+// approved writing-enabled staff editing own notices, author checking own notice,
+// rejection of other staff editing, parent edits, unauthorized edits, key/name/date
+// mutation, 201-character memos and forged confirmation maps in edit operations.
+// Existing checkedBy-only update rules are unchanged by this additive patch.
+// Actual deployed rules unavailable to this session; verify all overlapping allows.
+// The client supports atomic replacement of an owner's own notice if direct editing
+// is denied and existing create/delete rules permit it. This resets confirmations
+// and changes document ID while preserving author, original date and creation time.
