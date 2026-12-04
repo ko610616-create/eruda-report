@@ -139,6 +139,13 @@ main{padding:18px 16px 104px}
 .notice-checked{margin:6px 0;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .notice-checked summary{list-style:none;display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:pointer;min-height:44px}
 .notice-checked summary::-webkit-details-marker{display:none}
+.notice-delete-row{display:flex;gap:9px;align-items:center;margin:6px 0}
+.notice-delete-row>.notice-checked{flex:1;min-width:0;margin:0}
+.notice-delete-row>label{display:grid;place-items:center;flex:0 0 38px;min-height:44px;margin:0;cursor:pointer}
+.notice-delete-row input[type=checkbox]{width:23px;height:23px;accent-color:#e23a50;margin:0}
+.notice-delete-row:has(input:checked)>.notice-checked{outline:2px solid #f6d98a;outline-offset:1px}
+.notice-delete-toolbar{position:sticky;top:64px;z-index:5}
+.notice-delete-toolbar .row{flex-wrap:wrap}
 .notice-checked .checked-title{min-width:0;flex:1}
 .notice-checked .checked-name{font-size:.92rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .notice-checked .checked-preview{display:block;color:var(--muted);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
@@ -812,7 +819,7 @@ let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;cons
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
 $('#pushOpt').onclick=()=>{if(!pushEligible())return;if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')pushSettings();else enablePushNow()};
-$('#logout').onclick=async()=>{if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#logout').onclick=async()=>{resetNoticeDelete();if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
@@ -1249,10 +1256,13 @@ function renderAdmin(){
   document.body.classList.toggle('wide',S.tab==='quick');
   const view=$('#view'),noticePage=['notices','staffNotices'].includes(S.tab);
   const scope=noticePage?myId()+'|'+S.tab:'';
+  if(noticeDeleteScope&&(!masterAllowed()||noticeDeleteScope!==scope||view.dataset.noticeScope!==scope))resetNoticeDelete();
+  if(noticeDeleteScope){const ids=new Set((S.notices||[]).map(n=>n.id));for(const id of noticeDeleteIds)if(!ids.has(id))noticeDeleteIds.delete(id)}
   const opened=scope&&view.dataset.noticeScope===scope?new Map([...view.querySelectorAll('details[data-notice-card][open]')].map(d=>[d.dataset.noticeCard,d.dataset.noticeSeen])):new Map();
   view.innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
   view.dataset.noticeScope=scope;
   if(noticePage)for(const d of view.querySelectorAll('details[data-notice-card]'))if(opened.get(d.dataset.noticeCard)===d.dataset.noticeSeen)d.open=true;
+  if(noticePage&&noticeDeleteActive())refreshNoticeDeleteControls();
   parentBadge();if(S.tab==='parents')drawParents();
   $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.toggle('hide',!S.owner);$('#bell').classList.toggle('on',S.tab==='staff');noticeBadge();
   installPromo(false);showPushButton();
@@ -2735,9 +2745,50 @@ function noticePeopleSheet(id){
   const bg=sheet(`<h3>확인한 지도진 ${who.length}명</h3><div class="note">${esc(x.memo)}</div>${(S.owner?yes.map(s=>noticeReaderLabel(s,eligible)):who.map(([,name])=>staffDisplay(name))).map(n=>`<div class="item">✓ ${esc(n)}</div>`).join('')||'<div class="empty">아직 확인한 사람이 없어요.</div>'}${S.owner?`<h3 style="margin-top:16px">미확인 ${no.length}명</h3>${no.map(s=>`<div class="item">${esc(noticeReaderLabel(s,eligible))}</div>`).join('')||'<div class="note">모두 확인했어요.</div>'}`:''}<button class="btn full" data-x style="margin-top:12px">닫기</button>`);
   bg.querySelector('[data-x]').onclick=()=>{bg.remove();if(isAdminPage()&&loaded)renderAdmin()};
 }
+// 선택 삭제: 큰사범님, 현재 알림 화면에만 한정. 확인 체크와 별도.
+let noticeDeleteScope='',noticeDeleteIds=new Set(),noticeDeleteBusy=false;
+function resetNoticeDelete(){noticeDeleteScope='';noticeDeleteIds.clear()}
+function noticeDeleteActive(){return masterAllowed()&&noticeDeleteScope===myId()+'|'+S.tab&&['notices','staffNotices'].includes(S.tab)}
+function noticeDeleteToolbar(){
+  if(!masterAllowed())return '';
+  if(!noticeDeleteActive())return '<div class="row" style="justify-content:flex-end;margin:6px 0"><button type="button" class="btn ghost sm" id="startNoticeDelete">☑ 알림 선택 삭제</button></div>';
+  return `<div class="card notice-delete-toolbar"><div class="row"><b class="grow" id="noticeDeleteCount">0건 선택</b><button type="button" class="btn ghost sm" id="clearNoticeDelete">선택 해제</button><button type="button" class="btn ghost sm" id="cancelNoticeDelete">취소</button><button type="button" class="btn danger sm" id="commitNoticeDelete" disabled>선택 삭제</button></div><div class="note" style="margin-top:6px">삭제할 알림만 왼쪽 체크박스로 선택해 주세요. 삭제하면 다른 지도진과 해당 학부모의 내역에서도 사라질 수 있어요.</div></div>`;
+}
+function refreshNoticeDeleteControls(){
+  const v=$('#view'),checks=[...v.querySelectorAll('[data-notice-delete-select]')],visible=new Set(checks.map(c=>c.dataset.noticeDeleteSelect));
+  for(const id of noticeDeleteIds)if(!visible.has(id))noticeDeleteIds.delete(id);
+  for(const c of checks){c.checked=noticeDeleteIds.has(c.dataset.noticeDeleteSelect);c.disabled=noticeDeleteBusy}
+  const count=$('#noticeDeleteCount'),del=$('#commitNoticeDelete');
+  if(count)count.textContent=noticeDeleteIds.size+'건 선택';
+  if(del){del.disabled=noticeDeleteBusy||!noticeDeleteIds.size;del.textContent=noticeDeleteBusy?'삭제 중…':noticeDeleteIds.size?noticeDeleteIds.size+'건 삭제':'선택 삭제'}
+  for(const id of ['clearNoticeDelete','cancelNoticeDelete']){const b=$('#'+id);if(b)b.disabled=noticeDeleteBusy}
+}
+document.addEventListener('change',e=>{
+  const c=e.target.closest?.('[data-notice-delete-select]');
+  if(!c||!noticeDeleteActive()||noticeDeleteBusy||!$('#view').contains(c))return;
+  const id=c.dataset.noticeDeleteSelect;
+  if(c.checked){if(noticeDeleteIds.size>=400){c.checked=false;toast('한 번에 최대 400건까지 선택해 주세요.');return}noticeDeleteIds.add(id)}else noticeDeleteIds.delete(id);
+  refreshNoticeDeleteControls();
+});
+async function commitSelectedNotices(){
+  if(!noticeDeleteActive()||noticeDeleteBusy)return;
+  refreshNoticeDeleteControls();
+  const ids=[...noticeDeleteIds],rows=(S.notices||[]).filter(n=>ids.includes(n.id));
+  if(!ids.length||rows.length!==ids.length||ids.length>400)return;
+  const scope=noticeDeleteScope,uid=myId(),today=noticeReceivedDay({createdAt:new Date().toISOString()});
+  const unread=rows.filter(n=>noticeReaders(n).no.length>0).length,future=rows.filter(n=>validNoticeDate(n.date)&&n.date>today).length;
+  if(!confirm('선택한 알림 '+ids.length+'건을 삭제할까요?\n'+(unread?'미확인 지도진이 있는 알림 '+unread+'건 포함.\n':'')+(future?'예정된 일정 '+future+'건 포함.\n':'')+'다른 지도진 및 해당 학부모 화면에서도 사라질 수 있으며 복구할 수 없습니다.'))return;
+  if(!noticeDeleteActive()||scope!==noticeDeleteScope||uid!==myId())return;
+  noticeDeleteBusy=true;refreshNoticeDeleteControls();
+  try{const batch=F.writeBatch(db);for(const id of ids)batch.delete(F.doc(db,'notices',id));await batch.commit();
+    if(myId()===uid){S.notices=(S.notices||[]).filter(n=>!ids.includes(n.id));if(noticeDeleteScope===scope)resetNoticeDelete();if(isAdminPage()&&loaded)renderAdmin();toast(ids.length+'건을 삭제했어요.')}
+  }catch(err){console.error(err);if(myId()===uid)toast('삭제하지 못했어요. 선택은 유지됩니다. '+why(err))}
+  finally{noticeDeleteBusy=false;if(noticeDeleteActive())refreshNoticeDeleteControls()}
+}
 function checkedNoticeCard(x,html,title,category,preview){
   const mine=seenNotice(x);
-  return `<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  return noticeDeleteActive()?`<div class="notice-delete-row"><label><input type="checkbox" data-notice-delete-select="${esc(x.id)}" aria-label="${esc(title)} 삭제 대상으로 선택" ${noticeDeleteIds.has(x.id)?'checked':''}></label>${card}</div>`:card;
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),subject=(parts.label.split(' · ')[1]||'').trim(),writer=x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name),count=who.length,check=mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
@@ -2748,7 +2799,7 @@ function ownerNoticesHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
   return `<div class="card"><h2>💬 지도진 공지·전달사항 <span class="meta">${posts.length}건</span></h2>${canWriteNotice()?(S.owner?'<button type="button" class="btn full" id="ownerGeneralNotice" style="margin-bottom:8px">📢 큰사범님 공지 작성</button><button type="button" class="btn ghost full" id="staffDirectNotice" style="margin-bottom:8px">＋ 지도진 전달사항 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>':'<button type="button" class="btn full" id="staffDirectNotice" style="margin-bottom:8px">＋ 지도진 전달사항 작성</button><button type="button" class="btn ghost full" id="ownerNoticeWrite" style="margin-bottom:10px">＋ 원생별 전달사항 자동 정리</button>'):''}${posts.map(staffNoticeRow).join('')||'<div class="empty">등록된 지도진 전달사항이 없어요. 새로 작성한 공지는 여기에 표시됩니다.</div>'}<div class="note">글마다 확인 체크가 따로 기록돼요. 큰사범님이 삭제할 때까지 유지됩니다.</div></div>`;
 }
-function vStaffNotices(){return `<div class="staff-notice-page"><div class="staff-notice-back"><button type="button" class="btn ghost sm" id="backTodayNotices">← 오늘 접수·일정</button></div>${ownerNoticesHtml()}</div>`}
+function vStaffNotices(){return `<div class="staff-notice-page"><div class="staff-notice-back"><button type="button" class="btn ghost sm" id="backTodayNotices">← 오늘 접수·일정</button></div>${noticeDeleteToolbar()}${ownerNoticesHtml()}</div>`}
 function staffNoticeLaunchHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice),unread=posts.filter(ownerNoticeUnread).length;
   return `<button type="button" id="openStaffNotices" class="card staff-notice-launch"><div class="grow"><b>💬 지도진 공지·전달사항</b><div class="staff-total">전체 ${posts.length}건</div></div><span class="staff-unread">미확인 ${unread}건</span><span class="staff-arrow" aria-hidden="true">›</span></button>`
@@ -2772,10 +2823,14 @@ function vNotices(){ // 새로 접수된 알림은 일정 날짜와 관계없이
   const todayRows=[...now,...staffToday].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(b.id).localeCompare(String(a.id)));
   const totalToday=now.length+staffToday.length,unreadToday=now.filter(n=>!seenNotice(n)).length+staffToday.filter(ownerNoticeUnread).length;
   const sum=[...NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]),['지도진 전달사항',staffToday.length]].filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
-  return`${staffNoticeLaunchHtml()}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 오늘 접수·일정</h2><div class="today-date">${dayLabel(today)}</div></div><div class="today-count">${totalToday}건</div></div><div class="today-summary"><b>미확인 ${unreadToday}건</b>${sum?' · '+esc(sum):''}</div>${todayRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,x.date!==today)).join('')||(noticeLoadState==='ready'?'<div class="empty">오늘은 알림이 없어요.</div>':noticeLoadState==='error'?'<div class="empty">알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.</div>':'<div class="empty">오늘 일정을 확인 중이에요.</div>')}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${past.length?`<div class="card"><h2>지난 미확인 알림 ${past.length}건</h2>${past.map(x=>row(x,true)).join('')}</div>`:''}
+  return`${staffNoticeLaunchHtml()}${noticeDeleteToolbar()}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 오늘 접수·일정</h2><div class="today-date">${dayLabel(today)}</div></div><div class="today-count">${totalToday}건</div></div><div class="today-summary"><b>미확인 ${unreadToday}건</b>${sum?' · '+esc(sum):''}</div>${todayRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,x.date!==today)).join('')||(noticeLoadState==='ready'?'<div class="empty">오늘은 알림이 없어요.</div>':noticeLoadState==='error'?'<div class="empty">알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.</div>':'<div class="empty">오늘 일정을 확인 중이에요.</div>')}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${past.length?`<div class="card"><h2>지난 미확인 알림 ${past.length}건</h2>${past.map(x=>row(x,true)).join('')}</div>`:''}
    ${later.length?`<div class="card"><h2>내일 이후 <span class="meta">${later.length}건</span></h2>${later.map(x=>row(x,true)).join('')}</div>`:''}
-   ${history.length?`<details class="card"><summary>지난 확인 알림 (${history.length}건)</summary>${history.map(x=>row(x,true)).join('')}</details>`:''}<div class="note">미확인 학부모 알림은 날짜가 지나도 남아요. 확인한 지난 알림은 최근 30건을 표시합니다. 지도진 전달사항은 삭제할 때까지 유지돼요.</div>`}
+   ${history.length?`<details class="card" ${noticeDeleteActive()?'open':''}><summary>지난 확인 알림 (${history.length}건)</summary>${history.map(x=>row(x,true)).join('')}</details>`:''}<div class="note">미확인 학부모 알림은 날짜가 지나도 남아요. 확인한 지난 알림은 최근 30건을 표시합니다. 지도진 전달사항은 삭제할 때까지 유지돼요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  if(e.target.closest('#startNoticeDelete')){if(masterAllowed()&&!noticeDeleteBusy&&['notices','staffNotices'].includes(S.tab)){noticeDeleteIds.clear();noticeDeleteScope=myId()+'|'+S.tab;renderAdmin()}return}
+  if(e.target.closest('#clearNoticeDelete')){if(noticeDeleteActive()&&!noticeDeleteBusy){noticeDeleteIds.clear();refreshNoticeDeleteControls()}return}
+  if(e.target.closest('#cancelNoticeDelete')){if(noticeDeleteActive()&&!noticeDeleteBusy){resetNoticeDelete();renderAdmin()}return}
+  if(e.target.closest('#commitNoticeDelete')){await commitSelectedNotices();return}
   if(e.target.closest('#parentBroadcast')){broadcasts.compose();return}
   if(e.target.closest('#broadcastHistory')){broadcasts.history();return}
   if(e.target.closest('#openStaffNotices')){S.tab='staffNotices';window.scrollTo(0,0);renderAdmin();return}
@@ -2789,6 +2844,7 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
   const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!masterAllowed()||b.dataset.nok&&seenNotice(n))return;
   const ref=F.doc(db,'notices',id);
+  if(noticeDeleteBusy)return;
   if(b.dataset.ndel&&!confirm('이 알림을 지울까요? 다른 지도진 화면에서도 사라져요.'))return;
   b.disabled=true;
   try{if(b.dataset.nok){const name=staffDisplay(S.myName||'지도진');await F.updateDoc(ref,{['checkedBy.'+myId()]:name});
