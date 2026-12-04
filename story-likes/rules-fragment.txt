@@ -1,0 +1,41 @@
+// Merge inside existing /databases/{database}/documents block.
+// Reuse the CURRENT production helpers. Do not replace existing rules.
+// Requires existing isAdmin(), active(uid), legacyAllowed(), me().
+function storyReactionReader() {
+  return request.auth != null && (isAdmin() || active(me())
+    || (legacyAllowed() && exists(/databases/$(database)/documents/reports/$(request.auth.token.email.split('@')[0]))));
+}
+function storyReactionPost(id) {
+  return /databases/$(database)/documents/stories/$(id);
+}
+function storyReactionMember(id, uid) {
+  return /databases/$(database)/documents/stories/$(id)/likes/$(uid);
+}
+function storyReactionLive(id) {
+  return exists(storyReactionPost(id))
+    && get(storyReactionPost(id)).data.expiresAt is timestamp
+    && request.time < get(storyReactionPost(id)).data.expiresAt;
+}
+function storyReactionDelta(id, uid, delta) {
+  let old = get(storyReactionPost(id)).data.get('likeCount', 0);
+  let next = getAfter(storyReactionPost(id)).data.get('likeCount', -1);
+  return old is int && old >= 0 && next is int && next >= 0 && next == old + delta;
+}
+match /stories/{id} {
+  // Existing story read and admin write rules stay in place.
+  allow update: if storyReactionReader() && storyReactionLive(id)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+    && (( !exists(storyReactionMember(id,me())) && existsAfter(storyReactionMember(id,me()))
+          && storyReactionDelta(id,me(),1))
+        || (exists(storyReactionMember(id,me())) && !existsAfter(storyReactionMember(id,me()))
+          && storyReactionDelta(id,me(),-1)));
+  match /likes/{uid} {
+    allow get: if storyReactionReader() && me() == uid && storyReactionLive(id);
+    allow create: if storyReactionReader() && me() == uid && storyReactionLive(id)
+      && request.resource.data.keys().hasOnly(['createdAt'])
+      && request.resource.data.createdAt == request.time
+      && storyReactionDelta(id,uid,1);
+    allow delete: if storyReactionReader() && me() == uid && storyReactionLive(id)
+      && storyReactionDelta(id,uid,-1);
+  }
+}
