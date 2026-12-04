@@ -1,0 +1,56 @@
+// This block belongs inside /databases/{database}/documents. See prepare-rules.mjs.
+function erudaPushOwner() {
+  let web = get(/databases/$(database)/documents/pushConfig/web).data;
+  return isOwner() && web.enabled == true && request.auth.uid == web.ownerUid;
+}
+function erudaPushBody(value) {
+  // RE2 counts Unicode code points. The exclusion class mirrors ECMAScript trim().
+  return value is string && value.matches('(?s)^.{1,150}$')
+    && value.matches('(?s).*[^\\x09-\\x0d\\x20\\x{a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}\\x{feff}].*');
+}
+function erudaPushRequest() {
+  let d = request.resource.data;
+  return erudaPushOwner() && d.ownerUid == request.auth.uid && d.createdAt == request.time
+    && d.preset in ['band','schedule','event','general','custom'] && erudaPushBody(d.message);
+}
+match /pushConfig/web {
+  // Public bootstrap values only. Provisioned using the Admin SDK.
+  allow get: if true;
+}
+match /pushDevices/{uid}/devices/{deviceId} {
+  allow read, delete: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['token','updatedAt'])
+    && request.resource.data.token is string
+    && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+    && request.resource.data.updatedAt == request.time;
+}
+match /pushReads/{uid}/months/{month} {
+  allow read: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+    && request.resource.data.keys().hasOnly(['readAt']) && request.resource.data.readAt == request.time;
+}
+match /pushBroadcasts/{id} {
+  allow read: if erudaPushOwner();
+  allow create: if erudaPushRequest()
+    && get(/databases/$(database)/documents/pushConfig/web).data.broadcastsEnabled == true
+    && request.resource.data.keys().hasOnly(['ownerUid','preset','message','createdAt']);
+}
+match /pushBroadcastTests/{id} {
+  allow read: if erudaPushOwner();
+  allow create: if erudaPushRequest()
+    && request.resource.data.keys().hasOnly(['ownerUid','preset','message','createdAt','testUid'])
+    && request.resource.data.testUid is string && request.resource.data.testUid.matches('[^/]{1,128}');
+}
+match /pushBroadcastTemplates/{id} {
+  allow read, delete: if erudaPushOwner();
+  allow create, update: if erudaPushOwner()
+    && request.resource.data.keys().hasOnly(['message','updatedAt'])
+    && erudaPushBody(request.resource.data.message) && request.resource.data.updatedAt == request.time;
+}
+match /pushBroadcastResults/{id} { allow read: if erudaPushOwner(); }
+match /pushBroadcastTestResults/{id} { allow read: if erudaPushOwner(); }
+// Recipient ledgers, audience pages, checkpoints and all result writes are server-only.
+match /pushSent/{path=**} { allow read, write: if false; }
+match /pushBroadcastState/{path=**} { allow read, write: if false; }
