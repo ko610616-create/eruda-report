@@ -538,27 +538,45 @@ const PROMO=`<div class="promo">
 
 // ---------- 홈 화면 설치 (앱처럼 쓰기) ----------
 let installEvent;
+const appleInstallDevice=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
 const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const INSTALL_URL='https://이루다태권도.com';
+const installShareIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3"/></svg>';
+function showInstallGuide(){
+  const ios=appleInstallDevice();
+  const step=(n,title,body)=>`<div style="display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)"><span style="flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;font-weight:800">${n}</span><div style="flex:1;min-width:0"><b>${title}</b><div style="margin-top:4px;font-size:.9rem;line-height:1.65;color:var(--muted)">${body}</div></div></div>`;
+  const bg=sheet(`<h3 style="font-size:1.2rem">📲 ${ios?'아이폰·아이패드 설치 방법':'이루다 앱 설치 방법'}</h3><div class="note" style="margin-top:4px">${ios?'아이폰은 웹사이트에서 자동 설치할 수 없어요. 아래 방법으로 홈 화면에 직접 추가해 주세요.':'설치창이 나오지 않으면 브라우저 메뉴에서 직접 설치해 주세요.'}</div>${ios?
+    step(1,'Safari(사파리)에서 열기','카카오톡·밴드 안에서 접속하셨다면 아래 주소를 복사한 뒤 사파리 주소창에 붙여 넣어 주세요. 이미 사파리라면 2번부터 진행해 주세요.')+
+    '<div class="row" style="margin:8px 0;gap:6px"><input data-install-url readonly value="'+INSTALL_URL+'" aria-label="이루다 홈페이지 주소" style="min-width:0;flex:1"><button type="button" class="btn sm" data-copy-install>주소 복사</button></div><div class="meta" role="status" data-install-status></div>'+
+    step(2,'공유 버튼 누르기','사파리의 <span style="display:inline-flex;vertical-align:middle;color:#4e9cff">'+installShareIcon+'</span> 공유 버튼을 눌러 주세요. 보이지 않으면 하단 또는 상단의 더 보기(…)·페이지 메뉴에서 공유를 선택해 주세요.')+
+    step(3,'홈 화면에 추가 선택','공유 메뉴를 아래로 내려 <b>홈 화면에 추가</b>를 눌러 주세요. 없다면 맨 아래 동작 편집에서 추가해 주세요.')+
+    step(4,'웹 앱으로 열기 → 추가','웹 앱으로 열기 항목이 있으면 켜고 오른쪽 상단 추가를 눌러 주세요.')+
+    step(5,'홈 화면의 이루다 아이콘 실행','홈 화면에 만들어진 이루다 아이콘으로 접속하고 로그인해 주세요.')
+    :step(1,'Chrome(크롬) 또는 지원 브라우저로 열기','카카오톡·밴드 내부 창이라면 외부 브라우저로 열어 주세요.')+step(2,'브라우저 메뉴 열기','오른쪽 위 ⋮ 메뉴에서 앱 설치 또는 홈 화면에 추가를 선택해 주세요.')+step(3,'설치 확인','홈 화면의 이루다 아이콘으로 접속해 주세요.')}<button type="button" class="btn full" style="margin-top:16px" data-ok>안내 닫기</button>`);
+  bg.querySelector('[data-ok]').onclick=()=>bg.remove();
+  const copy=bg.querySelector('[data-copy-install]');
+  if(copy)copy.onclick=async()=>{const field=bg.querySelector('[data-install-url]'),status=bg.querySelector('[data-install-status]');try{await navigator.clipboard.writeText(INSTALL_URL);status.textContent='주소를 복사했어요. 사파리를 열어 붙여 넣어 주세요.'}catch(e){field.focus();field.select();status.textContent='주소를 길게 눌러 직접 복사해 주세요.'}};
+}
 async function installApp(){
-  if(installEvent){const ev=installEvent;installEvent=null;ev.prompt();return}
-  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent);
-  const bg=sheet(`<h3>📲 홈 화면에 설치하기</h3><ol style="line-height:2;padding-left:1.2em">${ios?'<li><b>사파리</b>로 이 주소를 열어요</li><li>아래 <b>공유</b> 버튼(네모에 화살표)을 눌러요</li><li><b>홈 화면에 추가</b>를 눌러요</li>':'<li><b>크롬</b>으로 이 주소를 열어요</li><li>오른쪽 위 <b>⋮</b> 메뉴를 눌러요</li><li><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요</li>'}</ol><div class="note">카카오톡 안에서 열었다면 «다른 브라우저로 열기»를 먼저 눌러 주세요.</div><button class="btn full" style="margin-top:12px" data-ok>알겠어요</button>`);
-  bg.querySelector('[data-ok]').onclick=()=>bg.remove()}
-
+  if(inApp())return;
+  if(!appleInstallDevice()&&installEvent){const ev=installEvent;installEvent=null;try{await ev.prompt();return}catch(e){console.warn('Install prompt unavailable',e)}}
+  showInstallGuide();
+}
 window.addEventListener('appinstalled',()=>{try{localStorage.setItem('erudaInstalled','1')}catch(e){}document.querySelector('#installTop')?.remove()});
-// 앱으로 열었거나 설치한 기기는 안 띄움. 브라우저가 '설치 가능'이라고 하면(지웠다면) 다시 띄움
-const needInstall=()=>{if(inApp())return false;try{return!!installEvent||!localStorage.getItem('erudaInstalled')}catch(e){return true}};
-function installPromo(ask=true){ // 위쪽 버튼은 설치 전까지 계속, 팝업은 학부모만 이 기기에서 처음 한 번
+const needInstall=()=>{if(inApp())return false;if(appleInstallDevice())return true;try{return!!installEvent||!localStorage.getItem('erudaInstalled')}catch(e){return true}};
+function installPromo(ask=true){
   document.querySelector('#installTop')?.remove();
   if(!needInstall())return;
-  const top=document.createElement('button');top.type='button';top.id='installTop';top.className='installTop';top.textContent='📲 이루다 앱 설치하기';top.onclick=installApp;
+  const ios=appleInstallDevice();
+  const top=document.createElement('button');top.type='button';top.id='installTop';top.className='installTop';top.textContent=ios?'📲 아이폰 홈 화면 추가 방법':'📲 이루다 앱 설치하기';top.onclick=installApp;
   $('#view').before(top);
   if(!ask)return;
   try{if(localStorage.getItem('erudaAsked'))return;localStorage.setItem('erudaAsked','1')}catch(e){}
-  const bg=sheet(`<h3>📲 이루다 앱을 설치해 주세요</h3><div class="note" style="margin-top:0">바탕화면의 이루다 아이콘으로 우리 아이 리포트와 수업 사진을 바로 볼 수 있어요.</div><button class="btn full" style="margin-top:14px;font-size:1.1rem" data-in>앱 설치하기</button><button class="btn ghost full" style="margin-top:8px" data-later>다음에 할게요</button>`);
+  const bg=sheet(`<h3>📲 이루다 앱을 설치해 주세요</h3><div class="note" style="margin-top:0">${ios?'아이폰은 사파리 공유 메뉴에서 직접 홈 화면에 추가해야 해요. 아래 버튼을 누르면 순서대로 안내해 드려요.':'바탕화면의 이루다 아이콘으로 우리 아이 리포트와 수업 사진을 바로 볼 수 있어요.'}</div><button class="btn full" style="margin-top:14px;font-size:1.1rem" data-in>${ios?'아이폰 설치 방법 보기':'앱 설치하기'}</button><button class="btn ghost full" style="margin-top:8px" data-later>다음에 할게요</button>`);
   bg.querySelector('[data-later]').onclick=()=>bg.remove();
-  bg.querySelector('[data-in]').onclick=()=>{bg.remove();installApp()}}
+  bg.querySelector('[data-in]').onclick=()=>{bg.remove();installApp()}
+}
 
 // ---------- setup check ----------
 if(!firebaseConfig.apiKey){
