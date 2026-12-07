@@ -1077,7 +1077,7 @@ function parentReport(demo=null){
   }
   const touch=()=>{if(seen||!me)return;seen=true;F.updateDoc(F.doc(db,'guardians',uid),{lastLogin:new Date().toISOString()}).catch(e=>console.error(e))};
   const onMe=data=>{
-    me=data;const next=data?[data.status,data.sponsor,data.invite].join('|'):'none';
+    me=data;const next=data?[data.status,data.sponsor,data.invite,data.approvedAt].join('|'):'none';
     if(!data&&isLegacy&&sig===undefined) // 기존 계정은 처음 접속 때 관리자 확인 목록에 올라감
       F.setDoc(F.doc(db,'guardians',uid),{email:S.user.email,name:'',phone:'',relation:'',childName:'',birth:'',status:'pending',sponsor:'',via:'legacy',createdAt:new Date().toISOString()}).catch(e=>console.error(e));
     touch();
@@ -2315,10 +2315,10 @@ function guardianCard(g,keys){
     <table style="margin-top:8px"><tr><th></th><th>신청 정보</th><th>등록 정보</th></tr>
       ${row('원생',g.childName,st?.name)}${row('생년월일',g.birth,st?.birth)}${row('보호자',g.name&&`${g.name} (${g.relation})`,'')}
       ${row('전화',g.via==='legacy'?m.phone:g.phone,st&&`부모1 ${st.phone||'-'} / 부모2 ${st.phone2||'-'}`)}${row('수련 시간','',st?.cls)}</table>
-    <div style="margin-top:8px"><b>볼 수 있게 할 아이</b>${choices.map(s=>`<label class="keep"><input type="checkbox" data-gk="${esc(s.id)}" ${checked(s.id)?'checked':''}> ${esc(s.name)} <span class="meta">${esc([s.birth,s.cls].filter(Boolean).join(' · '))}</span></label>`).join('')||'<div class="meta">자동으로 찾은 아이가 없어요.</div>'}
-      <input type="search" list="pKids" data-gadd placeholder="다른 아이 추가 (이름)" aria-label="다른 아이 추가" style="margin-top:6px"></div>
+    <div style="margin-top:8px"><b>연결할 자녀</b><div class="meta">체크한 자녀만 볼 수 있어요. 연결 해제는 체크를 풀고 저장하세요.</div>${choices.map(s=>`<label class="keep"><input type="checkbox" data-gk="${esc(s.id)}" ${checked(s.id)?'checked':''}> ${esc(s.name)} <span class="meta">${esc([s.birth,s.cls].filter(Boolean).join(' · '))}</span></label>`).join('')||'<div class="meta">자동으로 찾은 아이가 없어요.</div>'}
+      <button type="button" class="btn ghost sm" data-gpick style="margin-top:8px">＋ 형제·자매 추가</button></div>
     <div class="row" style="margin-top:10px;flex-wrap:wrap">
-      ${g.status==='approved'?`<button class="btn sm" data-ga="approve">아이 선택 저장</button><button class="btn danger sm" data-ga="revoked">승인 취소</button>`
+      ${g.status==='approved'?`<button class="btn sm" data-ga="approve">자녀 연결 저장</button><button class="btn danger sm" data-ga="revoked">승인 취소</button>`
         :`<button class="btn sm" data-ga="approve">승인</button>${g.status!=='held'?'<button class="btn ghost sm" data-ga="held">보류</button>':''}${g.status!=='rejected'?'<button class="btn danger sm" data-ga="rejected">거절</button>':''}`}
       <button class="btn ghost sm" data-gcopy="${esc(g.email)}">로그인 ID 복사</button></div></div>`;
 }
@@ -2356,7 +2356,7 @@ const P_FILTERS=[['wait','승인 대기'],['ok','승인됨'],['off','보류·거
 function vParents(){return`<div class="card"><h2>👪 학부모 관리</h2><div id="parentCoverage">${parentCoverageHtml(parentCoverage())}</div>
   <div class="note" style="margin-top:0">정보가 일치해도 자동 승인하지 않아요. 실제 보호자인지 확인하고 승인해 주세요. 휴대폰 번호는 문자 본인인증을 거친 것이 아니에요.</div>
   <div class="chips" style="flex-wrap:wrap">${P_FILTERS.map(([k,n])=>`<button type="button" class="chip ${(S.pf||'wait')===k?'on':''}" data-pf="${k}">${n}</button>`).join('')}</div>
-  <input type="search" id="pSearch" placeholder="이름 검색" aria-label="이름 검색" value="${esc(S.pq||'')}">
+  <input type="search" id="pSearch" placeholder="학부모·원생 이름 또는 전화번호 검색" aria-label="학부모·원생 이름 또는 전화번호 검색" value="${esc(S.pq||'')}">
   <datalist id="pKids">${S.students.map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist></div><div id="pList"><div class="empty">불러오는 중…</div></div>`}
 async function drawParents(){
   const box=$('#pList');if(!box||S.tab!=='parents')return;
@@ -2369,8 +2369,9 @@ async function drawParents(){
   else{
     const q=normName(S.pq||'');
     const name=g=>normName([g.name,g.childName,matchGuardian(g,keys).student?.name,...(S.grants||[]).filter(x=>x.uid===g.id).map(x=>x.name)].join(''));
+    const byPhone=g=>{const p=digits(S.pq);return p.length>=3&&/^[\d\s()+-]+$/.test(String(S.pq||'').normalize('NFKC'))&&[g.phone,matchGuardian(g,keys).phone,...(S.grants||[]).filter(x=>x.uid===g.id).flatMap(x=>phonesOf(S.students.find(s=>s.id===x.sid)||{}))].some(v=>digits(v).includes(p))};
     const list=(S.guardians||[]).filter(g=>f==='wait'?g.status==='pending':f==='ok'?g.status==='approved':['held','rejected','revoked'].includes(g.status))
-      .filter(g=>!q||name(g).includes(q))
+      .filter(g=>!q||name(g).includes(q)||byPhone(g))
       .sort((a,b)=>(a.via==='legacy')-(b.via==='legacy')||msOf(b.createdAt)-msOf(a.createdAt));
     const bulk=f==='wait'?list.filter(g=>g.via==='legacy'&&matchGuardian(g,keys).student):[];
     box.innerHTML=(bulk.length?`<div class="card"><b>번호가 일치하는 기존 계정 ${bulk.length}개</b><div class="note">예전부터 쓰던 계정이에요. 확인 후 한 번에 승인할 수 있어요.</div><button class="btn full" id="pBulk">명단 확인하고 한 번에 승인</button></div>`:'')
@@ -2388,6 +2389,18 @@ async function drawParents(){
         bg.remove();toast(`${n}개 승인했어요${n<rows.length?` · ${rows.length-n}개 실패`:''}`);drawParents()}};
   }
   parentBadge();
+}
+function openGuardianKidPicker(card){
+  if(!card||!S.owner)return;
+  const bg=sheet(`<h3>형제·자매 추가</h3><div class="note">실제 보호자인지 확인하고 선택하세요. 다른 아이의 리포트가 공개될 수 있어요.</div><input type="search" data-kq placeholder="원생 이름 검색" aria-label="원생 이름 검색"><div data-kresults style="max-height:45vh;overflow:auto"></div><button type="button" class="btn ghost full" data-close>닫기</button>`);
+  const input=bg.querySelector('[data-kq]'),box=bg.querySelector('[data-kresults]');
+  const draw=()=>{const q=normName(input.value);box.innerHTML=q?sorted().filter(s=>normName(s.name).includes(q)).slice(0,50).map(s=>`<button type="button" class="btn ghost full" style="margin-top:6px;text-align:left" data-pick-sid="${esc(s.id)}">${esc(s.name)} · ${esc(s.birth||'생년월일 미등록')} · ${esc(s.cls||'시간 미등록')}</button>`).join('')||'<div class="note">일치하는 원생이 없어요.</div>':'<div class="note">이름을 입력해 주세요.</div>'};
+  input.addEventListener('input',draw);draw();bg.querySelector('[data-close]').onclick=()=>bg.remove();
+  box.addEventListener('click',e=>{const b=e.target.closest('[data-pick-sid]');if(!b||!S.owner||!card.isConnected)return;const s=S.students.find(x=>x.id===b.dataset.pickSid);if(!s)return;
+    const old=[...card.querySelectorAll('[data-gk]')].find(x=>x.dataset.gk===s.id);
+    if(old)old.checked=true;else card.querySelector('[data-gpick]').insertAdjacentHTML('beforebegin',`<label class="keep"><input type="checkbox" data-gk="${esc(s.id)}" checked> ${esc(s.name)} <span class="meta">${esc([s.birth,s.cls].filter(Boolean).join(' · '))}</span></label>`);
+    bg.remove();toast('자녀를 선택했어요. 연결 저장을 눌러 주세요.');
+  });
 }
 async function ensureKid(s){ // 아이별 리포트가 아직 없으면 이미 올려 둔 리포트를 그대로 복사
   const ref=F.doc(db,'kids',s.id),snap=await F.getDoc(ref),have=snap.exists()?snap.data():null;
@@ -2419,7 +2432,8 @@ $('#view').addEventListener('input',e=>{
 });
 $('#view').addEventListener('click',async e=>{
   if(!isAdminPage()||!S.owner)return;
-  const t=e.target.closest('[data-pf],[data-ga],[data-gcopy],[data-ivx]');if(!t)return;
+  const t=e.target.closest('[data-pf],[data-ga],[data-gcopy],[data-ivx],[data-gpick]');if(!t)return;
+  if(t.hasAttribute('data-gpick')){openGuardianKidPicker(t.closest('[data-g]'));return}
   if(t.dataset.pf){S.pf=t.dataset.pf;renderAdmin();return}
   if(t.dataset.gcopy){navigator.clipboard.writeText(t.dataset.gcopy).then(()=>toast('복사했어요')).catch(()=>toast(t.dataset.gcopy));return}
   if(t.dataset.ivx){try{await F.updateDoc(F.doc(db,'invites',t.dataset.ivx),{cancelled:true});toast('초대를 취소했어요')}catch(err){toast('취소하지 못했어요'+why(err))}return}
@@ -2427,6 +2441,8 @@ $('#view').addEventListener('click',async e=>{
   if((act==='revoked'||act==='rejected')&&!t.dataset.sure){t.dataset.sure=1;t.textContent='한 번 더 누르면 '+(act==='revoked'?'승인 취소':'거절');return}
   const sids=[...card.querySelectorAll('[data-gk]:checked')].map(x=>x.dataset.gk);
   if(act==='approve'&&!sids.length){toast('볼 수 있게 할 아이를 골라 주세요');return}
+  if(act==='approve'&&!S.parentCoverageReady?.grants){toast('서버 연결 정보를 확인한 후 다시 시도해 주세요');return}
+  if(act==='approve'){const names=sids.map(id=>S.students.find(s=>s.id===id)?.name);if(names.some(n=>!n)){toast('원생 명단이 변경됐어요. 다시 확인해 주세요');return}if(!confirm('다음 자녀의 리포트 열람을 허용할까요?\n'+names.join(', ')+'\n실제 보호자인지 확인해 주세요.'))return}
   t.disabled=true;
   try{
     if(act==='approve')await approveGuardian(uid,sids);
