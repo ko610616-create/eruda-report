@@ -819,7 +819,7 @@ let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;cons
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
 $('#pushOpt').onclick=()=>{if(!pushEligible())return;if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')pushSettings();else enablePushNow()};
-$('#logout').onclick=async()=>{resetNoticeDelete();if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#logout').onclick=async()=>{closeParentNoticeInbox();resetNoticeDelete();if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
@@ -947,7 +947,7 @@ function parentReport(demo=null){
   const nav=$('#nav');
   $('#view').dataset.p='';
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기·답장</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
   const storyLikePending=new Set(),storyLikeStates=new Map(),storyLikeSubs=new Map(),storyLikeFailed=new Map(),previewLikes=new Set();
@@ -2482,17 +2482,69 @@ function noticeSheet(name,sid,asPage,demo=null){
       else bg.remove();
       toast(demo?'테스트 알림을 관리자에게 보냈어요':'사범님께 보냈어요')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
-// 학부모: 내가 보낸 알림과 확인한 지도진 (보안규칙에서 자기 key 알림 읽기 허용 필요)
-async function myNotices(key,box){
-  if(!box?.isConnected)return;box.innerHTML='<h3>보낸 알림</h3><div class="note">불러오는 중…</div>';
-  try{const l=(await limit(F.getDocs(F.query(F.collection(db,'notices'),F.where('key','==',key))),15000)).docs.map(d=>d.data())
-      .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,10);
-    if(!box.isConnected)return;if(!l.length){box.innerHTML='<h3>보낸 알림</h3><div class="note">아직 보낸 알림이 없어요.</div>';return}
+// 학부모 알림: 실제 접수 시각과 개별 답장 표시. 기존 ISO 문자열과 Timestamp 모두 지원.
+function noticeTime(value){
+  const d=value?.toDate?.()||new Date(value||'');
+  return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(d):'시간 미기록';
+}
+function noticeReplyHtml(n){
+  const r=n.reply;
+  return r&&typeof r.text==='string'&&r.text.trim()?'<div class="fb" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere"><b>💬 '+esc(r.authorName||'도장')+' 답장</b><div class="meta">'+esc(noticeTime(r.createdAt))+'</div><div style="margin-top:5px">'+esc(r.text)+'</div></div>':'';
+}
+let stopParentNoticeInbox, parentNoticeInboxObserver;
+function closeParentNoticeInbox(){
+  stopParentNoticeInbox?.();stopParentNoticeInbox=undefined;
+  parentNoticeInboxObserver?.disconnect();parentNoticeInboxObserver=undefined;
+}
+function myNotices(key,box){
+  closeParentNoticeInbox();if(!box?.isConnected)return;
+  const account=S.user?.uid;
+  box.innerHTML='<h3>받은 답장 · 보낸 알림</h3><div class="note">불러오는 중…</div>';
+  const q=F.query(F.collection(db,'notices'),F.where('key','==',key));
+  const valid=()=>box.isConnected&&S.user?.uid===account&&auth.currentUser?.uid===account;
+  parentNoticeInboxObserver=new MutationObserver(()=>{if(!valid())closeParentNoticeInbox()});
+  parentNoticeInboxObserver.observe(document.body,{childList:true,subtree:true});
+  stopParentNoticeInbox=F.onSnapshot(q,snap=>{
+    if(!valid()){closeParentNoticeInbox();return}
+    const l=snap.docs.map(d=>d.data()).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
     const who=n=>{n=n==='관장님'?'큰사범님':staffDisplay(n);return /사범|관장|실장/.test(n)?n:n+' 사범님'};
-    box.innerHTML='<h3>보낸 알림</h3>'+l.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];
-      return`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${esc(+n.date.slice(5,7)+'/'+ +n.date.slice(8,10))} · ${esc(n.name)} · ${esc(n.type)}</b></div>${n.memo?`<div class="meta">${esc(n.memo)}</div>`:''}
-        <div style="margin-top:4px;font-size:.9rem">${names.length?`<b style="color:#c9a7ff">${esc(names.join(', '))}이 확인했어요 💜</b>`:'<span class="meta">아직 확인 전이에요</span>'}</div></div>`}).join('')}
-  catch(e){console.warn('보낸 알림을 못 불러옴',e);if(box.isConnected){box.innerHTML='<h3>보낸 알림</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';box.querySelector('[data-reload-notices]').onclick=()=>myNotices(key,box)}}}
+    const answers=l.filter(n=>n.reply&&typeof n.reply.text==='string'&&n.reply.text.trim());
+    const label=n=>esc(String(n.date||'날짜 미등록')+' · '+String(n.name||'')+' · '+String(n.type||''));
+    const received=n=>'<div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>';
+    const memo=n=>n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'';
+    const sent=n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];return '<div class="fitrow" style="display:block"><b>'+label(n)+'</b>'+received(n)+memo(n)+'<div class="meta">'+(names.length?esc(names.join(', '))+'이 확인했어요 💜':'아직 확인 전이에요')+'</div>'+(n.reply?'<div class="meta">💬 답장 도착 · 위 받은 답장함에서 확인하세요</div>':'')+'</div>'};
+    box.innerHTML='<div class="card"><h3>💬 받은 답장 ('+answers.length+'건)</h3>'+(answers.length?answers.map(n=>'<div class="fitrow" style="display:block"><b>'+label(n)+'</b>'+received(n)+memo(n)+noticeReplyHtml(n)+'</div>').join(''):'<div class="note">아직 받은 답장이 없어요.</div>')+'</div><h3>보낸 알림</h3>'+(l.length?l.slice(0,10).map(sent).join('')+(l.length>10?'<details><summary>이전 보낸 알림 ('+(l.length-10)+'건)</summary>'+l.slice(10).map(sent).join('')+'</details>':''):'<div class="note">아직 보낸 알림이 없어요.</div>')+'<button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';
+    box.querySelector('[data-reload-notices]').onclick=()=>myNotices(key,box);
+  },e=>{console.warn('보낸 알림을 못 불러옴',e);if(valid()){box.innerHTML='<h3>받은 답장 · 보낸 알림</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';box.querySelector('[data-reload-notices]').onclick=()=>myNotices(key,box)}});
+}
+function mayReplyNotice(n){
+  return !!n&&typeof n.key==='string'&&!/^(owner|staff-note|test):/.test(n.key)&&!n.reply&&isAdminPage()&&loaded&&!!S.user&&auth.currentUser?.uid===S.user.uid&&(S.owner===true||staffDisplay(S.myName)==='상담실장님');
+}
+function replyNoticeSheet(id){
+  const n=(S.notices||[]).find(x=>x.id===id);if(!mayReplyNotice(n))return;
+  const account=S.user.uid;
+  const bg=window.__sheet('<h3>💬 '+esc(n.name||'학부모')+'님께 답장</h3><div class="meta">일정: '+esc(n.date||'')+' · 접수: '+esc(noticeTime(n.createdAt))+'</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo||n.type||'')+'</div><label>답장 내용</label><textarea data-reply-text maxlength="500" style="min-height:120px" placeholder="예) 네 어머님. 확인했습니다."></textarea><div class="note">이 알림을 보낸 학부모 계정에서만 답장을 확인할 수 있어요. 발송 후에는 수정하거나 중복 발송할 수 없어요.</div><div class="row"><button type="button" class="btn ghost grow" data-x>취소</button><button type="button" class="btn grow" data-send-reply>답장 보내기</button></div>');
+  bg.querySelector('[data-x]').onclick=()=>bg.remove();
+  const btn=bg.querySelector('[data-send-reply]');
+  btn.onclick=async()=>{
+    const value=bg.querySelector('[data-reply-text]').value.trim();
+    if(!value||value.length>500){toast('답장을 1~500자로 입력해 주세요');return}
+    if(!mayReplyNotice((S.notices||[]).find(x=>x.id===id))||S.user.uid!==account)return;
+    if(!confirm('이 학부모님께 답장을 보낼까요?'))return;
+    btn.disabled=true;
+    try{
+      let authorName='큰사범님';
+      if(!S.owner){const d=await F.getDocFromServer(F.doc(db,'staff',account));if(!d.exists()||d.data().approved!==true||staffDisplay(d.data().name)!=='상담실장님')throw Error('답장 권한 없음');authorName='상담실장님'}
+      if(auth.currentUser?.uid!==account)throw Error('로그인 변경');
+      await F.runTransaction(db,async tx=>{
+        const ref=F.doc(db,'notices',id),d=await tx.get(ref);
+        if(!d.exists()||!mayReplyNotice(d.data())||auth.currentUser?.uid!==account)throw Error('이미 답장했거나 알림이 삭제되었습니다.');
+        tx.update(ref,{reply:{text:value,authorUid:account,authorName,createdAt:F.serverTimestamp()}});
+      });
+      bg.remove();toast('답장을 보냈어요');
+    }catch(e){console.error(e);btn.disabled=false;toast('답장을 보내지 못했어요. 입력 내용은 유지됩니다. '+why(e))}
+  };
+}
 let stopNotices,noticeWatchUid=null,noticeLoadState='idle',noticeLoadError='',noticeGeneration=0,noticeServerAt='',noticeDelta='',noticePendingCount=0;
 function noticeRowsFromSnapshot(snap){return snap.docs.map(d=>({...d.data(),id:d.id}))}
 function acceptNoticeSnapshot(snap,announce){
@@ -2832,8 +2884,8 @@ function vNotices(){ // 새로 접수된 알림은 일정 날짜와 관계없이
   const now=all.filter(isToday).sort(sort),later=all.filter(n=>!isToday(n)&&n.date>today).sort(sort),past=all.filter(n=>!isToday(n)&&n.date<today&&!seenNotice(n)).sort(sort),history=all.filter(n=>!isToday(n)&&n.date<today&&seenNotice(n)).sort((a,b)=>sort(b,a)).slice(0,30);
   const row=(x,showDate)=>{const who=Object.values(x.checkedBy||{}).map(n=>n==='관장님'?'큰사범님':staffDisplay(n));
     // 지도진 목록은 큰사범님 계정만 읽을 수 있어 미확인도 그 화면에만
-    const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];const html=`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">${[showDate?dayLabel(x.date):'',esc(x.memo||'')].filter(Boolean).join(' · ')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`;
-    return checkedNoticeCard(x,html,x.name,x.type,[showDate?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '));
+    const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];const html=`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">접수: ${esc(noticeTime(x.createdAt))} · 일정: ${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')}</div><div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.memo||'')}</div>${noticeReplyHtml(x)}${mayReplyNotice(x)?`<button type="button" class="btn ghost sm" style="margin-top:8px" data-nreply="${esc(x.id)}">💬 답장하기</button>`:''}<div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`;
+    return checkedNoticeCard(x,html,x.name,x.type,['접수 '+noticeTime(x.createdAt),x.reply?'답장 완료':'',showDate&&validNoticeDate(x.date)?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '));
   };
   const staffToday=(S.notices||[]).filter(n=>isOwnerNotice(n)&&isToday(n));
   const todayRows=[...now,...staffToday].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(b.id).localeCompare(String(a.id)));
@@ -2855,6 +2907,7 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#staffDirectNotice')){if(canWriteNotice())ownerNoticeSheet('direct');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
+  const reply=e.target.closest('[data-nreply]');if(reply){replyNoticeSheet(reply.dataset.nreply);return}
   const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
