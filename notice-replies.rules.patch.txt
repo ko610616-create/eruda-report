@@ -1,0 +1,47 @@
+// ADD inside the CURRENT production match /databases/{database}/documents.
+// Do not replace production rules with the old backup. Verify helper names first.
+// Test in emulator against the actual merged rules before applying.
+// Existing helpers expected: isOwner(), isStaff(), me(), active(u), legacyAllowed().
+
+function replySender() {
+  return isOwner() || (isStaff() &&
+    get(/databases/$(database)/documents/staff/$(me())).data.name
+      in ['김경옥','원장님','원장','실장님','상담실장','상담실장님']);
+}
+function replyRecipient(key) {
+  return request.auth != null && (
+    (active(me()) && key == me())
+    || (legacyAllowed() && request.auth.token.email == key + '@parent.example.com')
+  );
+}
+function replyOriginal(id) {
+  return get(/databases/$(database)/documents/notices/$(id)).data;
+}
+match /noticeReplies/{id} {
+  allow read: if replySender() || replyRecipient(resource.data.parentKey);
+  allow create: if request.auth != null && replySender()
+    && request.resource.data.keys().hasAll(['noticeId','parentKey','childName','noticeDate','senderUid','senderName','body','createdAt','readAt'])
+    && request.resource.data.keys().hasOnly(['noticeId','parentKey','childName','noticeDate','senderUid','senderName','body','createdAt','readAt'])
+    && request.resource.data.noticeId is string
+    && request.resource.data.noticeId.size() > 0
+    && request.resource.data.noticeId.size() <= 150
+    && request.resource.data.parentKey is string
+    && request.resource.data.parentKey.matches('^[A-Za-z0-9_-]+$')
+    && exists(/databases/$(database)/documents/notices/$(request.resource.data.noticeId))
+    && replyOriginal(request.resource.data.noticeId).key == request.resource.data.parentKey
+    && replyOriginal(request.resource.data.noticeId).name == request.resource.data.childName
+    && replyOriginal(request.resource.data.noticeId).date == request.resource.data.noticeDate
+    && request.resource.data.senderUid == me()
+    && ((isOwner() && request.resource.data.senderName == '큰사범님')
+      || (!isOwner() && replySender() && request.resource.data.senderName == '상담실장님'))
+    && request.resource.data.body is string
+    && request.resource.data.body.size() > 0
+    && request.resource.data.body.size() <= 1000
+    && request.resource.data.createdAt == request.time
+    && request.resource.data.readAt == null;
+  allow update: if replyRecipient(resource.data.parentKey)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+    && resource.data.readAt == null
+    && request.resource.data.readAt == request.time;
+  allow delete: if false;
+}
