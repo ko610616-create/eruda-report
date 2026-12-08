@@ -23,7 +23,22 @@ export async function stillUnread(db, uid, selected) {
   return docs.some(d=>!d.exists);
 }
 
-export async function sendReportOrStaff({db,auth,fcm}, t, now) {
+// Staff and parent notices are sent one alert per notice, with the writer's name and text.
+function payloadFor(kind, id, notices) {
+  const data = {kind};
+  const n = kind === 'staff' && id ? notices.get(id) : null;
+  if (n) {
+    const clip = (v, max) => Array.from(String(v ?? '')).slice(0, max).join('');
+    data.nid = clip(id, 64);
+    data.name = clip(n.name, 40);
+    data.type = clip(n.type, 20);
+    data.date = clip(n.date, 10);
+    data.memo = clip(n.memo, 400);
+  }
+  return {data, webpush:{headers:{TTL:'300',Urgency:'normal'}}};
+}
+
+export async function sendReportOrStaff({db,auth,fcm}, t, now, notices = new Map()) {
    let account;
    try{account=await auth.getUser(t.uid)}catch(e){if(e.code==='auth/user-not-found')return;throw e}
    if(account.disabled)return;
@@ -35,18 +50,21 @@ export async function sendReportOrStaff({db,auth,fcm}, t, now) {
    const size=100;
    for(let offset=0;offset<t.ids.length;offset+=size){
      const reserved=await reserve(db,t.uid,t.kind,t.ids.slice(offset,offset+size));if(!reserved.length)continue;
-     let status='skipped_read';
-     try{
-       if(t.kind!=='parent'||await stillUnread(db,t.uid,reserved)){
-         await fcm.send({token:device.data().token,data:{kind:t.kind},webpush:{headers:{TTL:'300',Urgency:'normal'}}});
-         status='accepted';
+     const groups=t.kind==='staff'?reserved.map(x=>[x]):[reserved];
+     for(const group of groups){
+       let status='skipped_read';
+       try{
+         if(t.kind!=='parent'||await stillUnread(db,t.uid,group)){
+           await fcm.send({token:device.data().token,...payloadFor(t.kind,group[0].id,notices)});
+           status='accepted';
+         }
+       }catch(e){
+         status='failed_no_retry';console.error('Send failed:',e.code||'unknown');
+         if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(e.code)){
+           await db.runTransaction(async tx=>{const fresh=await tx.get(device.ref);if(fresh.exists&&fresh.data().token===device.data().token)tx.delete(device.ref)});
+         }
        }
-     }catch(e){
-       status='failed_no_retry';console.error('Send failed:',e.code||'unknown');
-       if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(e.code)){
-         await db.runTransaction(async tx=>{const fresh=await tx.get(device.ref);if(fresh.exists&&fresh.data().token===device.data().token)tx.delete(device.ref)});
-       }
+       const batch=db.batch();group.forEach(x=>batch.update(x.ref,{status,finishedAt:FieldValue.serverTimestamp()}));await batch.commit();
      }
-     const batch=db.batch();reserved.forEach(x=>batch.update(x.ref,{status,finishedAt:FieldValue.serverTimestamp()}));await batch.commit();
    }
 }
