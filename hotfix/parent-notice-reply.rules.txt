@@ -1,0 +1,41 @@
+// REVIEW-ONLY PATCH — not a full ruleset, do not publish by itself.
+// Add inside existing match /notices/{id} after verifying live helper definitions.
+// Existing own-key read must remain unchanged. No collection-wide parent read.
+// Every existing create allow for parent/staff notices MUST reject a supplied reply.
+// Every existing update allow other than this one MUST forbid adding/changing/removing reply.
+// Review overlapping allow statements, catch-all matches and staff self-update privileges.
+// Firestore allow clauses are ORed; this new allow cannot narrow an existing permissive rule.
+// isOwner()/isStaff() below refer to existing, verified server-side role helpers.
+
+allow update: if request.auth != null
+  && resource.data.key is string
+  && resource.data.key.matches('^[^:]+$')
+  && resource.data.type in ['결석','지각','조퇴','시간 변경','차량 변동','기타']
+  && !resource.data.keys().hasAny(['reply'])
+  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply'])
+  && request.resource.data.reply is map
+  && request.resource.data.reply.keys().hasAll(['text','byUid','byName','createdAt'])
+  && request.resource.data.reply.keys().hasOnly(['text','byUid','byName','createdAt'])
+  && request.resource.data.reply.text is string
+  && request.resource.data.reply.text.size() > 0
+  && request.resource.data.reply.text.size() <= 500
+  && !request.resource.data.reply.text.matches('^\\s*$')
+  && request.resource.data.reply.byUid == request.auth.uid
+  && request.resource.data.reply.createdAt == request.time
+  && (
+    (isOwner() && request.resource.data.reply.byName == '큰사범님')
+    || (isStaff()
+      && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.approved == true
+      && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.noticeWrite == true
+      && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.name in ['김경옥','원장님','원장','실장님','상담실장','상담실장님']
+      && request.resource.data.reply.byName == '상담실장님')
+  );
+
+// Required changes to EXISTING allows:
+// For create: && !request.resource.data.keys().hasAny(['reply'])
+// For existing update: && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reply'])
+// Verify staff cannot self-grant approved/noticeWrite/name to impersonate 상담실장님.
+// Verify exact owner helper, staff identity and live parent key ownership, including legacy accounts.
+// If a broad overlapping allow cannot safely be narrowed, DO NOT deploy. Record blocker.
+// Existing owner deletion semantics delete the notice and embedded reply together; confirm UX.
+// No push permission is added by this patch. Never send reply text/child name in push payload.
