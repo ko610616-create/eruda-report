@@ -10,7 +10,8 @@ export async function pollReplies({db,auth,fcm},lowerMs,now){
     let account;
     try{
       // Modern account keys are UIDs; legacy keys are synthetic email prefixes.
-      if(/^[a-f0-9]{40}$/.test(reply.parentKey))account=await auth.getUserByEmail(reply.parentKey+'@parent.example.com');
+      if(original.data().sid)account=await auth.getUser(reply.parentKey);
+      else if(/^[a-f0-9]{40}$/.test(reply.parentKey))account=await auth.getUserByEmail(reply.parentKey+'@parent.example.com');
       else account=await auth.getUser(reply.parentKey);
     }catch(e){if(e.code==='auth/user-not-found')continue;throw e}
     if(account.disabled)continue;
