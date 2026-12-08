@@ -30,13 +30,14 @@ async function collect(now){
    const snap=await db.collection(kind).where(field,'>',lower).where(field,'<=',upper).select(...fields).get();
    return snap.docs.map(d=>({kind,id:d.id,data:d.data()}));
  };
- return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name']),query('guardians','createdAt',['createdAt'])])).flat();
+ return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name','type','date','memo']),query('guardians','createdAt',['createdAt'])])).flat();
 }
 async function dispatch(now){
  const events=await collect(now);if(!events.length)return;
  const [g,gr,s]=await Promise.all(['guardians','grants','staff'].map(c=>db.collection(c).get()));
  const targets=recipients(events,maps(g),gr.docs.map(d=>d.data()),maps(s),owner);
- for(const t of targets)await sendReportOrStaff({db,auth,fcm},t,now);
+ const notices=new Map(events.filter(e=>e.kind==='notices').map(e=>[e.id,e.data]));
+ for(const t of targets)await sendReportOrStaff({db,auth,fcm},t,now,notices);
 }
 while(true){
   const now=Date.now();
