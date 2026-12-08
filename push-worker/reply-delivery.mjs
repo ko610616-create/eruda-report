@@ -82,7 +82,15 @@ export async function pollParentReplies({db,auth,fcm},owner,enabledSince,now=Dat
         if(await approvedRecipient({db,auth},fresh)&&await approvedWriter(db,fresh,owner)){
           const latest=value(await device.ref.get());
           if(latest?.token===current.token){
-            await fcm.send(replyPayload(current.token,uid,id));status='accepted';accepted++;
+            // A parent or authorized staff member may delete the notice after reservation.
+            // Recheck immediately before FCM; an already-in-flight send cannot be recalled.
+            const finalNotice=value(await row.ref.get());
+            if(eligibleReply(id,finalNotice,owner,enabledSince,now)&&finalNotice.key===uid
+                &&finalNotice.sid===fresh.sid&&finalNotice.reply.byUid===fresh.reply.byUid
+                &&finalNotice.reply.createdAt.toMillis()===fresh.reply.createdAt.toMillis()
+                &&finalNotice.reply.text===fresh.reply.text&&finalNotice.reply.byName===fresh.reply.byName){
+              await fcm.send(replyPayload(current.token,uid,id));status='accepted';accepted++;
+            }else{status='skipped_notice_deleted_or_changed';skipped++}
           }else status='skipped_device_changed';
         }
       }catch(e){status='failed_no_retry';failed++} // ambiguous delivery must not retry
