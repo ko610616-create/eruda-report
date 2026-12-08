@@ -2462,9 +2462,9 @@ function noticeSheet(name,sid,asPage,demo=null){
    <label>전하실 말 (선택)</label><textarea id="ntMemo" maxlength="200" style="min-height:180px;font-size:1.05rem" placeholder="예) 병원에 다녀와서 6시부에 갈게요"></textarea>
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
-   ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
+   ${asPage?`<div id="ntReplies" style="margin-top:18px"></div><div id="ntMine" style="margin-top:18px"></div>`:''}`);
   if(demo){bg.querySelector('#ntSend').textContent='테스트 알림 보내기';bg.querySelector('#ntMemo').insertAdjacentHTML('afterend','<div class="note">[테스트] 표시와 함께 실제 관리자 알림함에 전달됩니다.</div>')}
-  if(asPage)myNotices(key,bg.querySelector('#ntMine'));
+  if(asPage){myNotices(key,bg.querySelector('#ntMine'));if(!demo)parentReplyInbox(key,bg.querySelector('#ntReplies'))}
   let type=NOTICE_TYPES[0];
   bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
   bg.querySelector('#ntDate').onchange=e=>{const end=bg.querySelector('#ntEnd');end.min=e.target.value;if(end.value<e.target.value)end.value=e.target.value};
@@ -2497,6 +2497,62 @@ async function myNotices(key,box){
       return`<div class="fitrow" style="display:block"><div class="row"><b class="grow">${esc(+n.date.slice(5,7)+'/'+ +n.date.slice(8,10))} · ${esc(n.name)} · ${esc(n.type)}</b></div><div class="meta">보낸 시간: ${esc(noticeTime(n.createdAt))}</div>${n.memo?`<div class="meta">${esc(n.memo)}</div>`:''}
         <div style="margin-top:4px;font-size:.9rem">${names.length?`<b style="color:#c9a7ff">${esc(names.join(', '))}이 확인했어요 💜</b>`:'<span class="meta">아직 확인 전이에요</span>'}</div></div>`}).join('')}
   catch(e){console.warn('보낸 알림을 못 불러옴',e);if(box.isConnected){box.innerHTML='<h3>보낸 알림</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';box.querySelector('[data-reload-notices]').onclick=()=>myNotices(key,box)}}}
+
+function canReplyNotice(n){
+  return isAdminPage()&&loaded&&!!S.user&&auth.currentUser?.uid===S.user.uid
+    &&(S.owner===true||S.myName==='상담실장님')&&!!n&&typeof n.key==='string'
+    &&n.key.length>0&&!n.key.includes(':')&&!isOwnerNotice(n);
+}
+function replyTimeValue(v){return v?.toMillis?.()||0}
+function replyItems(snap){return snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>replyTimeValue(b.createdAt)-replyTimeValue(a.createdAt))}
+function replyCard(n){return `<div class="fitrow" style="display:block;white-space:normal"><div class="row"><b class="grow">${esc(n.senderName||'지도진')}</b><span class="tag ${n.readAt?'A':'B'}">${n.readAt?'읽음':'새 답장'}</span></div><div class="meta">${esc(noticeTime(n.createdAt))} · ${esc(n.childName||'')} · ${esc(n.noticeDate||'')}</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.body||'')}</div></div>`}
+async function parentReplyInbox(key,box){
+  if(!box?.isConnected)return;
+  const actor=auth.currentUser?.uid;if(!actor||!key||key.includes(':'))return;
+  const same=()=>box.isConnected&&auth.currentUser?.uid===actor&&!isAdminPage();
+  box.innerHTML='<h3>💬 받은 답장</h3><div class="note">불러오는 중…</div>';
+  try{
+    const snap=await F.getDocsFromServer(F.query(F.collection(db,'noticeReplies'),F.where('parentKey','==',key)));
+    if(!same())return;
+    const list=replyItems(snap);
+    box.innerHTML='<div class="row"><h3 class="grow">💬 받은 답장 '+list.filter(n=>!n.readAt).length+'건 미확인</h3><button type="button" class="btn ghost sm" data-reply-refresh>새로고침</button></div>'+(list.length?list.map(n=>replyCard(n)+(!n.readAt?`<button class="btn ghost sm" type="button" data-reply-read="${esc(n.id)}">읽음 확인</button>`:'')).join(''):'<div class="note">받은 답장이 없어요.</div>');
+    box.querySelector('[data-reply-refresh]').onclick=()=>parentReplyInbox(key,box);
+    box.querySelectorAll('[data-reply-read]').forEach(b=>b.onclick=async()=>{
+      if(!same())return;b.disabled=true;
+      try{await F.runTransaction(db,async tx=>{const ref=F.doc(db,'noticeReplies',b.dataset.replyRead),doc=await tx.get(ref);if(!doc.exists()||doc.data().parentKey!==key)throw Error('답장을 확인할 수 없어요');if(!doc.data().readAt)tx.update(ref,{readAt:F.serverTimestamp()})});if(same())parentReplyInbox(key,box)}
+      catch(e){if(same()){b.disabled=false;toast('읽음 확인 실패: '+why(e))}}
+    });
+  }catch(e){if(same()){box.innerHTML='<h3>💬 받은 답장</h3><div class="note">답장을 불러오지 못했어요. 다시 시도해 주세요.</div><button type="button" class="btn ghost sm" data-reply-refresh>다시 불러오기</button>';box.querySelector('[data-reply-refresh]').onclick=()=>parentReplyInbox(key,box)}}
+}
+async function noticeReplySheet(n){
+  if(!canReplyNotice(n))return;
+  const actor=auth.currentUser.uid;
+  const bg=window.__sheet(`<h3>💬 ${esc(n.name)} 학부모님께 답장</h3><div class="note">${esc(n.type)} · ${esc(n.date)} · ${esc(n.memo||'')}</div><div data-reply-history class="note">이전 답장 불러오는 중…</div><label>답장 내용</label><textarea data-reply-body maxlength="1000" style="min-height:140px" placeholder="학부모님께 전할 내용을 입력해 주세요"></textarea><div class="row"><button type="button" class="btn ghost grow" data-reply-close>닫기</button><button type="button" class="btn grow" data-reply-send>답장 보내기</button></div>`);
+  const same=()=>bg.isConnected&&auth.currentUser?.uid===actor&&canReplyNotice(n);
+  const input=bg.querySelector('[data-reply-body]'),send=bg.querySelector('[data-reply-send]'),history=bg.querySelector('[data-reply-history]');
+  bg.querySelector('[data-reply-close]').onclick=()=>bg.remove();
+  async function refresh(){
+    try{const snap=await F.getDocsFromServer(F.query(F.collection(db,'noticeReplies'),F.where('noticeId','==',n.id)));if(same())history.innerHTML='<h3>이전 답장</h3>'+ (replyItems(snap).map(replyCard).join('')||'<div class="note">아직 답장이 없어요.</div>')}
+    catch(e){if(same())history.textContent='이전 답장을 불러오지 못했어요. 보안 규칙과 연결 상태를 확인해 주세요.'}
+  }
+  let pending=null,busy=false;
+  send.onclick=async()=>{
+    if(!same()||busy)return;const body=input.value.trim();
+    if(!body||body.length>1000){toast('답장을 1~1000자로 입력해 주세요');return}
+    if(!confirm(n.name+' 학부모님께 답장을 보낼까요?'))return;
+    busy=true;send.disabled=true;input.disabled=true;
+    try{
+      if(!pending)pending={ref:F.doc(F.collection(db,'noticeReplies')),body};
+      if(pending.body!==body)throw Error('이전 전송 결과를 먼저 확인해 주세요');
+      const data={noticeId:n.id,parentKey:n.key,childName:n.name,noticeDate:n.date,senderUid:actor,senderName:S.owner?'큰사범님':'상담실장님',body,createdAt:F.serverTimestamp(),readAt:null};
+      await F.runTransaction(db,async tx=>{const d=await tx.get(pending.ref);if(d.exists()){const old=d.data();if(old.senderUid!==actor||old.body!==body||old.noticeId!==n.id)throw Error('답장 충돌');return}tx.set(pending.ref,data)});
+      pending=null;if(!same())return;input.value='';toast('답장을 보냈어요');await refresh();
+    }catch(e){if(same())toast('답장 전송을 확인하지 못했어요. 같은 내용으로 다시 시도해 주세요. '+why(e))}
+    finally{busy=false;if(same()){send.disabled=false;input.disabled=!!pending}}
+  };
+  await refresh();
+}
+
 let stopNotices,noticeWatchUid=null,noticeLoadState='idle',noticeLoadError='',noticeGeneration=0,noticeServerAt='',noticeDelta='',noticePendingCount=0;
 function noticeRowsFromSnapshot(snap){return snap.docs.map(d=>({...d.data(),id:d.id}))}
 function acceptNoticeSnapshot(snap,announce){
@@ -2838,7 +2894,7 @@ function vNotices(){ // 학부모 예정 일정은 확인 여부와 무관하게
   const row=(x,showDate)=>{const who=Object.values(x.checkedBy||{}).map(n=>n==='관장님'?'큰사범님':staffDisplay(n));
     // 지도진 목록은 큰사범님 계정만 읽을 수 있어 미확인도 그 화면에만
     const not=S.owner?[...(seenNotice(x)?[]:['큰사범님']),...(S.staff||[]).filter(f=>f.approved&&!(x.checkedBy||{})[f.id]).map(f=>f.name)]:[];const html=`<div class="item"><div class="grow"><div class="name">${esc(x.name)} <span class="tag ${seenNotice(x)?'A':'B'}">${esc(x.type)}</span></div><div class="meta">접수: ${esc(noticeTime(x.createdAt))} · 일정: ${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')}</div><div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.memo||'')}</div><div class="meta">${who.length?'확인: '+who.map(esc).join(', '):'아직 아무도 확인 안 함'}</div>${not.length?`<div class="meta" style="color:var(--bad)">미확인: ${not.map(esc).join(', ')}</div>`:''}</div>${seenNotice(x)?(S.owner?`<button class="btn ghost sm" data-ndel="${esc(x.id)}">지우기</button>`:'<span class="meta">확인함</span>'):`<button class="btn sm" data-nok="${esc(x.id)}">확인</button>`}</div>`;
-    return checkedNoticeCard(x,html,x.name,x.type,['접수 '+noticeTime(x.createdAt),showDate&&validNoticeDate(x.date)?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '));
+    return checkedNoticeCard(x,html+(canReplyNotice(x)?`<button type="button" class="btn ghost full" style="margin-top:8px" data-notice-reply="${esc(x.id)}">💬 답장 보내기 · 이전 답장</button>`:''),x.name,x.type,['접수 '+noticeTime(x.createdAt),showDate&&validNoticeDate(x.date)?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '));
   };
   const staffToday=(S.notices||[]).filter(n=>isOwnerNotice(n)&&isToday(n));
   const todayRows=[...now,...staffToday].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(b.id).localeCompare(String(a.id)));
@@ -2859,6 +2915,7 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#staffDirectNotice')){if(canWriteNotice())ownerNoticeSheet('direct');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
+  const reply=e.target.closest('[data-notice-reply]');if(reply){const n=(S.notices||[]).find(x=>x.id===reply.dataset.noticeReply);if(canReplyNotice(n))await noticeReplySheet(n);return}
   const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
   const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
