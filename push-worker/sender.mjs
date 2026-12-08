@@ -9,6 +9,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {recipients} from './logic.mjs';
 import {sendReportOrStaff} from './report-delivery.mjs';
 import {pollBroadcasts} from './broadcast.mjs';
+import {pollParentReplies} from './reply-delivery.mjs';
 const owner=process.env.ERUDA_OWNER_UID;
 if(!owner||!process.env.GOOGLE_APPLICATION_CREDENTIALS||!process.env.ERUDA_PUSH_STATE_DIR)throw Error('Missing private configuration');
 const dir=resolve(process.env.ERUDA_PUSH_STATE_DIR);
@@ -38,9 +39,12 @@ async function dispatch(now){
  const targets=recipients(events,maps(g),gr.docs.map(d=>d.data()),maps(s),owner);
  for(const t of targets)await sendReportOrStaff({db,auth,fcm},t,now);
 }
+// 답장 푸시는 전환 시각(epoch ms)을 지정해야만 켜짐. 비우면 발송 안 함(과거 답장 일괄 발송 방지).
+const replySince=Number(process.env.ERUDA_REPLY_SINCE||0);
 while(true){
   const now=Date.now();
   try{await dispatch(now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
   try{await pollBroadcasts({db,auth,fcm},owner)}catch(e){console.error('Broadcast cycle failed:',e.code||e.message)}
+  try{await pollParentReplies({db,auth,fcm},owner,replySince)}catch(e){console.error('Reply cycle failed:',e.code||e.message)}
   await sleep(60000);
 }
