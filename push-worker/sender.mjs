@@ -18,7 +18,12 @@ await mkdir(dir,{recursive:true});
 const lock=createServer(socket=>socket.destroy());
 await new Promise((ok,fail)=>{lock.once('error',fail);lock.listen(47634,'127.0.0.1',ok)});
 const app=initializeApp({credential:applicationDefault(),projectId:'eruda-report'}),db=getFirestore(app),fcm=getMessaging(app),auth=getAuth(app);
-const statePath=join(dir,'cursor.json'),expiry=86400000;
+const statePath=join(dir,'cursor.json'),replyStatePath=join(dir,'reply-cursor.json'),expiry=86400000;
+let replyCursor;
+try{replyCursor=JSON.parse(await readFile(replyStatePath,'utf8')).cursor;if(!Number.isFinite(replyCursor))throw Error('Invalid reply cursor')}
+catch(e){if(e.code!=='ENOENT')throw e;replyCursor=Date.now()}
+async function saveReplyCursor(){await writeFile(replyStatePath+'.tmp',JSON.stringify({cursor:replyCursor}),{mode:0o600});await rename(replyStatePath+'.tmp',replyStatePath)}
+await saveReplyCursor();
 let cursor;
 try{cursor=JSON.parse(await readFile(statePath,'utf8')).cursor;if(!Number.isFinite(cursor))throw Error('Invalid cursor')}
 catch(e){if(e.code!=='ENOENT')throw e;cursor=Date.now()}
@@ -41,7 +46,9 @@ async function dispatch(now){
 }
 while(true){
   const now=Date.now();
-  try{await dispatch(now);await pollReplies({db,auth,fcm},Math.max(cursor-10000,now-expiry),now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
+  try{await dispatch(now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
+  // Separate reply polling: never block existing report/staff/broadcast delivery.
+  try{await pollReplies({db,auth,fcm},Math.max(replyCursor-10000,now-expiry),now);replyCursor=now;await saveReplyCursor()}catch(e){console.error('Reply cycle failed:',e.code||e.message)}
   try{await pollBroadcasts({db,auth,fcm},owner)}catch(e){console.error('Broadcast cycle failed:',e.code||e.message)}
   await sleep(60000);
 }
