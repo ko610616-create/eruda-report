@@ -9,6 +9,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {recipients} from './logic.mjs';
 import {sendReportOrStaff} from './report-delivery.mjs';
 import {pollBroadcasts} from './broadcast.mjs';
+import {pollReplies} from './reply-delivery.mjs';
 const owner=process.env.ERUDA_OWNER_UID;
 if(!owner||!process.env.GOOGLE_APPLICATION_CREDENTIALS||!process.env.ERUDA_PUSH_STATE_DIR)throw Error('Missing private configuration');
 const dir=resolve(process.env.ERUDA_PUSH_STATE_DIR);
@@ -40,7 +41,7 @@ async function dispatch(now){
 }
 while(true){
   const now=Date.now();
-  try{await dispatch(now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
+  try{await dispatch(now);await pollReplies({db,auth,fcm},Math.max(cursor-10000,now-expiry),now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
   try{await pollBroadcasts({db,auth,fcm},owner)}catch(e){console.error('Broadcast cycle failed:',e.code||e.message)}
   await sleep(60000);
 }
