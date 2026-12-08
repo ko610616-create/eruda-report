@@ -1,0 +1,38 @@
+// REVIEW-ONLY FRAGMENT. Not a complete ruleset. Never deploy alone.
+// Insert inside existing match /notices/{id} only after validating live helpers.
+// Retain existing owner delete and all existing read/create/update rules.
+// For non-owner parent delete, also require the EXISTING own-notice read/account
+// predicate to be true; verify legacy and approved guardian accounts against live rules.
+// Do not widen list/read, create, update or unrelated collection permissions.
+// Confirm no overlapping allow grants broad delete, and staff cannot self-grant approved/noticeWrite.
+// Do NOT activate until emulator and real test accounts verify isolation.
+
+function isOrdinaryParentNoticeForDelete() {
+  return resource.data.key is string
+    && resource.data.key.matches('^[^:]+$')
+    && resource.data.type in ['결석','지각','조퇴','시간 변경','차량 변동','기타'];
+}
+function isNoticeSenderForDelete() {
+  return request.auth != null
+    && (
+      (resource.data.key == request.auth.uid
+       && exists(/databases/$(database)/documents/guardians/$(request.auth.uid))
+       && get(/databases/$(database)/documents/guardians/$(request.auth.uid)).data.status == 'approved')
+      || (request.auth.token.email is string
+          && request.auth.token.email == resource.data.key + '@parent.example.com')
+    );
+}
+function isAuthorizedStaffNoticeDeleter() {
+  return request.auth != null && isStaff()
+    && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+    && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.approved == true
+    && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.noticeWrite == true;
+}
+// Apply only after verifying the existing parent read/account predicate and adding it
+// to the sender branch below if needed (including legacy account validity/revocation).
+// Existing owner path remains unchanged.
+allow delete: if request.auth != null && isOrdinaryParentNoticeForDelete()
+  && (isNoticeSenderForDelete() || isAuthorizedStaffNoticeDeleter());
+// checked/checkedBy/reply deliberately do not gate deletion.
+// The UI transaction checks document identity; server rules authorize the actual delete.
+// Existing owner bulk deletion remains unchanged; no new bulk staff permissions.
