@@ -21,7 +21,8 @@
   }
   function notification(data) {
     if (data?.kind === 'broadcast') return broadcast(data, true);
-    const body = data?.kind === 'signup' ? '새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.'
+    const body = data?.kind === 'parent-reply' ? '도장에서 새 답장이 도착했어요. 알리기 메뉴의 답장 수신함을 확인해 주세요.'
+      : data?.kind === 'signup' ? '새 학부모 가입 신청이 있어요. 학부모 관리에서 확인해 주세요.'
       : data?.kind === 'staff' ? '새 전달사항이 있어요. 알림함을 확인해 주세요.' : '새 성장 리포트가 등록되었어요.';
     return {title, body};
   }
