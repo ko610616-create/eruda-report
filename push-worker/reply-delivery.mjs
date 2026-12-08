@@ -4,7 +4,7 @@
 export function eligibleReply(id,n,owner,enabledSince,now){
   const r=n?.reply,t=r?.createdAt?.toMillis?.();
   return typeof id==='string'&&!!id&&!id.includes('/')
-    && typeof n.key==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(n.key)
+    && !!n&&typeof n.key==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(n.key)
     && typeof n.sid==='string'&&!!n.sid&&!n.sid.includes('/')
     && ['결석','지각','조퇴','시간 변경','차량 변동','기타'].includes(n.type)
     && !String(n.name||'').startsWith('[테스트]')
