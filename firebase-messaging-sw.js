@@ -19,6 +19,6 @@ firebase.messaging().onBackgroundMessage(payload=>{
   const kind=data.kind||'parent';
   return self.registration.showNotification(notice.title,{
     body:notice.body,icon:'./icon-192.png',
-    tag:kind==='broadcast'?'eruda-broadcast-'+data.eventId:'eruda-'+kind,data:{kind}
+    tag:['broadcast','parent-reply'].includes(kind)?'eruda-'+kind+'-'+data.eventId:'eruda-'+kind,data:{kind}
   });
 });
