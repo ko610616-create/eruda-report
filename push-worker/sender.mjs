@@ -9,6 +9,9 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {recipients} from './logic.mjs';
 import {sendReportOrStaff} from './report-delivery.mjs';
 import {pollBroadcasts} from './broadcast.mjs';
+import {pollParentReplies} from './reply-delivery.mjs';
+// Reply pushes stay off until ERUDA_REPLY_PUSH_SINCE (epoch ms) is set after rules are verified.
+const replySince=Number(process.env.ERUDA_REPLY_PUSH_SINCE||0);
 const owner=process.env.ERUDA_OWNER_UID;
 if(!owner||!process.env.GOOGLE_APPLICATION_CREDENTIALS||!process.env.ERUDA_PUSH_STATE_DIR)throw Error('Missing private configuration');
 const dir=resolve(process.env.ERUDA_PUSH_STATE_DIR);
@@ -30,17 +33,19 @@ async function collect(now){
    const snap=await db.collection(kind).where(field,'>',lower).where(field,'<=',upper).select(...fields).get();
    return snap.docs.map(d=>({kind,id:d.id,data:d.data()}));
  };
- return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name']),query('guardians','createdAt',['createdAt'])])).flat();
+ return (await Promise.all([query('kids','updatedAt',['updatedAt','records']),query('reports','updatedAt',['updatedAt','records']),query('notices','createdAt',['createdAt','key','name','type','date','memo']),query('guardians','createdAt',['createdAt'])])).flat();
 }
 async function dispatch(now){
  const events=await collect(now);if(!events.length)return;
  const [g,gr,s]=await Promise.all(['guardians','grants','staff'].map(c=>db.collection(c).get()));
  const targets=recipients(events,maps(g),gr.docs.map(d=>d.data()),maps(s),owner);
- for(const t of targets)await sendReportOrStaff({db,auth,fcm},t,now);
+ const notices=new Map(events.filter(e=>e.kind==='notices').map(e=>[e.id,e.data]));
+ for(const t of targets)await sendReportOrStaff({db,auth,fcm},t,now,notices);
 }
 while(true){
   const now=Date.now();
   try{await dispatch(now);cursor=now;await saveCursor()}catch(e){console.error('Report/staff cycle failed:',e.code||e.message)}
   try{await pollBroadcasts({db,auth,fcm},owner)}catch(e){console.error('Broadcast cycle failed:',e.code||e.message)}
+  if(replySince>0)try{await pollParentReplies({db,auth,fcm},owner,replySince)}catch(e){console.error('Reply cycle failed:',e.code||e.message)}
   await sleep(60000);
 }

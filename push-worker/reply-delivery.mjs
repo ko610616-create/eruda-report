@@ -26,8 +26,12 @@ export function validWriter(staff){
   return staff?.approved===true&&staff.noticeWrite===true
     && ['김경옥','원장님','원장','실장님','상담실장','상담실장님'].includes(staff.name);
 }
-export function replyPayload(token,uid,id){
-  return {token,data:{kind:'parent-reply',recipientUid:uid,eventId:id},webpush:{headers:{TTL:'300',Urgency:'normal'}}};
+export function replyPayload(token,uid,id,n){
+  const clip=(v,max)=>Array.from(String(v??'')).slice(0,max).join('');
+  const data={kind:'parent-reply',recipientUid:uid,eventId:id};
+  // Show who replied and what they wrote, like a chat alert.
+  if(n?.reply){data.byName=clip(n.reply.byName,20);data.text=clip(n.reply.text,500);data.type=clip(n.type,20);data.child=clip(n.name,20)}
+  return {token,data,webpush:{headers:{TTL:'300',Urgency:'normal'}}};
 }
 const value=s=>s?.exists?s.data():null;
 async function approvedRecipient({db,auth},n){
@@ -82,7 +86,7 @@ export async function pollParentReplies({db,auth,fcm},owner,enabledSince,now=Dat
         if(await approvedRecipient({db,auth},fresh)&&await approvedWriter(db,fresh,owner)){
           const latest=value(await device.ref.get());
           if(latest?.token===current.token){
-            await fcm.send(replyPayload(current.token,uid,id));status='accepted';accepted++;
+            await fcm.send(replyPayload(current.token,uid,id,fresh));status='accepted';accepted++;
           }else status='skipped_device_changed';
         }
       }catch(e){status='failed_no_retry';failed++} // ambiguous delivery must not retry
