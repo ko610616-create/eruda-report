@@ -270,7 +270,7 @@ body:has(.gate) main{max-width:none;padding:0}
 #photoViewer button,#photoViewer a{font:inherit;font-weight:700;color:#fff;background:#ffffff22;border:0;border-radius:999px;padding:11px 18px;text-align:center;text-decoration:none}
 #photoViewer button:disabled{opacity:.3}
 #photoViewer .x{align-self:flex-end}
-#photoViewer .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;flex-wrap:wrap}#photoViewer .viewer-like[aria-pressed=true]{color:#ff5275}#photoViewer .viewer-like[hidden]{display:none}
+#photoViewer .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;flex-wrap:wrap}
 /* ===== 안쪽 화면도 첫 화면과 같은 밤 톤: 검정 · 태극 빛 · 금색 ===== */
 :root{color-scheme:dark;--bg:#0a0609;--card:#171116;--ink:#f6f0f1;--muted:#aea2a8;--line:#ffffff1f;--pri:#e23a50;--pri-deep:#c42a3e;--pri-soft:#e23a5026;--ok:#5fd695;--ok-soft:#5fd69522;--warn-soft:#f6d98a1a;--bad:#ff7a7a;--bad-soft:#ff7a7a22;--gold:linear-gradient(100deg,#b8862f,#f6d98a 30%,#fffbe8 45%,#e9b95a 60%,#ff8a6a 78%,#f6d98a)}
 html{background:var(--bg)}
@@ -309,7 +309,7 @@ svg line{stroke:#ffffff1f}
 .thumbs{gap:12px}
 .thumbs button{border-radius:50%;padding:3px;background:conic-gradient(#e23a50,#f6d98a,#4a6dff,#e23a50)}
 .thumbs img{border-radius:50%;border:2px solid var(--card)}
-.story-tile{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px}.thumbs .story-tile>button[data-photo-i]{width:100%}.thumbs .story-like{aspect-ratio:auto;background:none;border-radius:10px;padding:7px;min-height:40px;color:inherit;font-size:1rem;font-weight:700}.thumbs .story-like[aria-pressed=true]{color:#dc284c}.thumbs .story-like:disabled{opacity:.55}
+.story-tile{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px}.thumbs .story-tile>button[data-photo-i]{width:100%}
 .promo{max-width:640px;margin:0 auto;padding:0 18px;color:var(--ink);text-align:center;overflow:hidden}
 .promo section{padding:64px 0 24px}
 .promo h2{font-family:"Nanum Myeongjo",serif;font-size:clamp(2.1rem,9vw,2.8rem);line-height:1.25;letter-spacing:-.04em;margin:0 0 30px;background:var(--gold);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -1081,38 +1081,7 @@ function parentReport(demo=null){
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
-  const storyLikePending=new Set(),storyLikeStates=new Map(),storyLikeSubs=new Map(),storyLikeFailed=new Map(),previewLikes=new Set();
-  const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;storyLikeSubs.forEach(f=>f());storyLikeSubs.clear();storyLikeStates.clear();storyLikeFailed.clear();if(!demo)shared=[]};
-  function paintStoryLikes(){
-    document.querySelectorAll('[data-story-like]').forEach(b=>{
-      const id=b.dataset.storyLike,liked=demo?previewLikes.has(id):storyLikeStates.get(id),story=shared.find(s=>s.id===id);
-      b.disabled=storyLikePending.has(id)||!story;
-      b.title=liked===undefined?'눌러서 좋아요 상태 확인':(liked?'좋아요 취소':'좋아요');
-      b.setAttribute('aria-pressed',String(liked===true));b.textContent=(liked?'♥':'♡')+' '+(storyLikeCount(story)+(demo&&liked?1:0));
-    });
-  }
-  function bindStoryLikes(stories){
-    const ids=new Set(stories.filter(s=>s.id&&shared.some(x=>x.id===s.id)).map(s=>s.id));
-    if(demo){document.querySelectorAll('[data-story-like]').forEach(b=>b.onclick=()=>{const id=b.dataset.storyLike;if(!ids.has(id))return;previewLikes.has(id)?previewLikes.delete(id):previewLikes.add(id);paintStoryLikes()});paintStoryLikes();return;}
-    for(const [id,stop] of storyLikeSubs){if(!ids.has(id)){stop();storyLikeSubs.delete(id);storyLikeStates.delete(id)}}
-    for(const id of ids){
-      const expiry=shared.find(s=>s.id===id)?.expiresAt?.toMillis?.()||0;
-      if(storyLikeSubs.has(id)||storyLikeFailed.get(id)===expiry)continue;
-      storyLikeSubs.set(id,F.onSnapshot(F.doc(db,'stories',id,'likes',uid),snap=>{storyLikeFailed.delete(id);storyLikeStates.set(id,snap.exists());paintStoryLikes()},err=>{console.warn('story like read',err);storyLikeSubs.delete(id);storyLikeFailed.set(id,expiry);storyLikeStates.delete(id);paintStoryLikes()}));
-    }
-    document.querySelectorAll('[data-story-like]').forEach(b=>b.onclick=async()=>{
-      const id=b.dataset.storyLike;
-      if(storyLikePending.has(id)||!ids.has(id)||auth.currentUser?.uid!==uid||state!=='ok')return;
-      storyLikePending.add(id);paintStoryLikes();
-      try{
-        const result=await toggleStoryLike(id,uid);
-        storyLikeStates.set(id,result.liked);storyLikeFailed.delete(id);
-        const item=shared.find(s=>s.id===id);if(item)item.likeCount=result.count;
-        if(active==='stories'&&state==='ok')bindStoryLikes(stories);
-      }catch(e){console.warn('story like write',e);toast(storyLikeError(e))}
-      finally{storyLikePending.delete(id);paintStoryLikes()}
-    });paintStoryLikes();
-  }
+  const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;if(!demo)shared=[]};
   const stopSubs=()=>{subs.forEach(f=>f());subs=[];stopStories()};
   // 승인 보호자는 권한 받은 아이들(kids), 아직 승인 전인 기존 계정은 예전 리포트(legacy)
   const pages=()=>kids?kids.filter(k=>!k.denied).map(k=>({...(k.data||{}),name:k.data?.name||k.name,sid:k.sid,notice:k.name}))
@@ -1145,9 +1114,8 @@ function parentReport(demo=null){
       if(!demo)watchStories();
       const own=(kids?kid.stories:legacy.stories)||[];
       const stories=classStories([...shared,...own.filter(x=>x?.audience)]);
-      view.innerHTML='<div class="banner">⏰ 수업 사진은 올린 지 <b>24시간 후</b> 사라져요. 사진을 누르면 크게 볼 수 있어요.</div>'+(stories.length?reportStoriesHtml(stories,'이루다 스토리',new Set(shared.map(s=>s.id))):'<div class="card empty">'+(storyError?'스토리를 불러오지 못했어요. 다시 열어 주세요.':storyPending?'사진 불러오는 중…':'아직 올라온 이루다 스토리가 없어요.')+'</div>');
-      if(demo)view.insertAdjacentHTML('afterbegin','<div class="note">학부모 미리보기 · 좋아요는 화면에서만 시험되며 실제 집계에는 반영되지 않아요.</div>');
-      bindReportStories(stories,view,{ids:new Set(shared.map(s=>s.id)),paint:paintStoryLikes});bindStoryLikes(stories);
+      view.innerHTML='<div class="banner">⏰ 수업 사진은 올린 지 <b>24시간 후</b> 사라져요. 사진을 누르면 크게 볼 수 있어요.</div>'+(stories.length?reportStoriesHtml(stories,'이루다 스토리'):'<div class="card empty">'+(storyError?'스토리를 불러오지 못했어요. 다시 열어 주세요.':storyPending?'사진 불러오는 중…':'아직 올라온 이루다 스토리가 없어요.')+'</div>');
+      bindReportStories(stories,view);
       if(stories.length){
         const expiry=Math.min(...stories.map(story=>Date.parse(story.createdAt)+CLASS_STORY_LIFETIME));
         expiryTimer=setTimeout(render,Math.max(0,expiry-Date.now()));
@@ -1179,7 +1147,7 @@ function parentReport(demo=null){
       const same=shared.length===next.length&&shared.every((old,i)=>old.id===next[i].id&&old.photo===next[i].photo&&old.createdAt===next[i].createdAt&&old.audience===next[i].audience);
       shared=next;
       if(active==='stories'){
-        if(same&&$('#reportStories'))bindStoryLikes(classStories(shared));else render();
+        if(!same||!$('#reportStories'))render();
       }
     },e=>{console.error(e);storyPending=false;storyError=true;if(active==='stories')render()});
   }
@@ -1733,39 +1701,15 @@ function classStories(stories,now=Date.now()){
   }).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
 }
 
-function storyLikeCount(story){return Number.isSafeInteger(story?.likeCount)&&story.likeCount>=0?story.likeCount:0}
-function storyLikeError(e){
-  if(e?.message==='expired')return '24시간이 지난 사진이에요.';
-  if(e?.message==='not initialized')return '좋아요 준비 중이에요. 지도진 스토리 화면을 다시 열어 주세요.';
-  if(e?.code==='permission-denied')return '좋아요 권한이 아직 연결되지 않았어요. 도장에 문의해 주세요.';
-  return '좋아요를 저장하지 못했어요. 다시 시도해 주세요.';
-}
-async function toggleStoryLike(id,userId){
-  if(auth.currentUser?.uid!==userId)throw Error('login changed');
-  let wanted;
-  return F.runTransaction(db,async tx=>{
-    const post=F.doc(db,'stories',id),mine=F.doc(db,'stories',id,'likes',userId);
-    const p=await tx.get(post);
-    if(!p.exists()||Date.parse(p.data().createdAt)<=Date.now()-CLASS_STORY_LIFETIME)throw Error('expired');
-    if(!p.data().expiresAt)throw Error('not initialized');
-    const m=await tx.get(mine),count=storyLikeCount(p.data());
-    if(wanted===undefined)wanted=!m.exists();
-    if(m.exists()===wanted)return {liked:wanted,count};
-    if(!wanted&&count<1)throw Error('invalid count');
-    if(wanted)tx.set(mine,{createdAt:F.serverTimestamp()});else tx.delete(mine);
-    const next=count+(wanted?1:-1);tx.update(post,{likeCount:next});
-    return {liked:wanted,count:next};
-  });
-}
-function reportStoriesHtml(stories,title='이루다 스토리',likeIds=new Set()){
+function reportStoriesHtml(stories,title='이루다 스토리'){
   if(!stories.length)return '';
   return `<section class="card" id="reportStories" aria-label="${esc(title)}">
     <h2>📸 ${esc(title)} <span class="meta">${stories.length}장 · 누르면 크게 보여요</span></h2>
-    <div class="thumbs">${stories.map((s,i)=>`<div class="story-tile"><button type="button" data-photo-i="${i}" aria-label="사진 ${i+1} 크게 보기"><img alt="수련 사진 ${i+1}" loading="lazy"></button>${likeIds.has(s.id)?`<button type="button" class="story-like" data-story-like="${esc(s.id)}" aria-label="사진 ${i+1} 좋아요" aria-pressed="false" disabled>♡ ${storyLikeCount(s)}</button>`:""}</div>`).join('')}</div>
+    <div class="thumbs">${stories.map((s,i)=>`<div class="story-tile"><button type="button" data-photo-i="${i}" aria-label="사진 ${i+1} 크게 보기"><img alt="수련 사진 ${i+1}" loading="lazy"></button></div>`).join('')}</div>
   </section>`;
 }
 
-function bindReportStories(stories,root=document,likes=null){
+function bindReportStories(stories,root=document){
   document.querySelector('#photoViewer')?.remove(); // 화면이 새로 그려지면 열린 사진도 닫음(지워진 사진이 남지 않게)
   const card=root.querySelector('#reportStories');
   if(!card)return;
@@ -1774,19 +1718,12 @@ function bindReportStories(stories,root=document,likes=null){
     button.querySelector('img').src=stories[index].photo;
     button.onclick=()=>{
       const d=document.createElement('dialog');d.id='photoViewer';d.setAttribute('aria-label','사진 크게 보기');
-      d.innerHTML=`<button class="x" data-close>닫기 ×</button><img alt="수련 사진"><div class="bar"><button data-prev>이전</button><span role="status"></span><button type="button" class="viewer-like" data-viewer-like hidden aria-label="좋아요">♡ 0</button><button data-next>다음</button></div>`;
+      d.innerHTML=`<button class="x" data-close>닫기 ×</button><img alt="수련 사진"><div class="bar"><button data-prev>이전</button><span role="status"></span><button data-next>다음</button></div>`;
       const q=s=>d.querySelector(s);
       const show=()=>{const s=stories[index];q('img').src=s.photo;
         const date=s.createdAt?new Date(s.createdAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'';
         q('span').textContent=[`${index+1} / ${stories.length}`,s.audience,date,s.by&&byName(s.by)+' 올림'].filter(Boolean).join(' · ');
         q('[data-prev]').disabled=index===0;q('[data-next]').disabled=index===stories.length-1;
-        const heart=q('[data-viewer-like]'),enabled=Boolean(likes?.ids.has(s.id));
-        heart.hidden=!enabled;
-        if(enabled){heart.dataset.storyLike=s.id;heart.onclick=()=>{
-          const tile=[...card.querySelectorAll('[data-story-like]')].find(b=>b.dataset.storyLike===s.id);
-          if(tile&&!tile.disabled)tile.click();
-        };likes.paint()}
-        else{delete heart.dataset.storyLike;heart.onclick=null}
       };
       q('[data-prev]').onclick=()=>{index--;show()};
       q('[data-next]').onclick=()=>{index++;show()};
@@ -1900,9 +1837,6 @@ async function loadAdminStories(){
   try{for(const d of (await F.getDocs(F.collection(db,'stories'))).docs){const x={...d.data(),id:d.id};
     if(Date.parse(x.createdAt)>Date.now()-CLASS_STORY_LIFETIME){
       adminStories.set(x.id,x);sharedStories.add(x.id);
-      if(!x.expiresAt||!Object.hasOwn(x,'likeCount')){
-        try{await F.runTransaction(db,async tx=>{const ref=F.doc(db,'stories',x.id),snap=await tx.get(ref);if(!snap.exists())return;const current=snap.data(),end=Date.parse(current.createdAt)+CLASS_STORY_LIFETIME;if(!Number.isFinite(end)||end<=Date.now())return;const patch={};if(!current.expiresAt)patch.expiresAt=F.Timestamp.fromMillis(end);if(!Object.hasOwn(current,'likeCount'))patch.likeCount=0;if(Object.keys(patch).length)tx.update(ref,patch);});}catch(e){console.warn('story reaction initialization',e)}
-      }
     }
     else F.deleteDoc(F.doc(db,'stories',d.id)).catch(e=>console.error(e))}}catch(e){console.error(e)} // 지난 사진 정리
   // 아래는 예전 방식(아이별 저장)으로 올린 사진: 24시간이 지나면 없어짐
@@ -1923,33 +1857,11 @@ async function loadAdminStories(){
     return `<article style="margin-top:14px">
       <img src="${story.photo}" alt="이루다 스토리 사진" loading="lazy" style="display:block;width:100%;max-height:540px;object-fit:contain;border-radius:10px;background:var(--bg)">
       <div class="row" style="margin-top:8px"><span class="grow">${esc(time)}${story.by?` · <b>${esc(byName(story.by))}</b> 올림`:''}</span>
-        ${sharedStories.has(story.id)?`<button type="button" class="btn ghost sm" data-admin-story-like="${esc(story.id)}" aria-label="좋아요" aria-pressed="false">♡ ${storyLikeCount(story)}</button>`:""}
         <a class="btn ghost sm" href="${story.photo}" download="eruda-story.jpg" style="text-decoration:none">다운로드</a>
         <button class="btn danger sm" data-delete-story="${esc(story.id)}">삭제</button>
       </div>
     </article>`;
   }).join('')||(snapshots.length&&snapshots.every(result=>result.status==='rejected')?'스토리를 불러오지 못했어요.':'현재 올라온 이루다 스토리가 없어요.');
-  const userId=auth.currentUser?.uid;
-  if(!userId)return;
-  panel.querySelectorAll('[data-admin-story-like]').forEach(button=>{
-    const id=button.dataset.adminStoryLike;
-    let revision=0;
-    F.getDoc(F.doc(db,'stories',id,'likes',userId)).then(snap=>{
-      if(revision||!button.isConnected)return;
-      button.setAttribute('aria-pressed',String(snap.exists()));
-      button.textContent=(snap.exists()?'♥':'♡')+' '+storyLikeCount(adminStories.get(id));
-    }).catch(e=>console.warn('admin story like read',e));
-    button.onclick=async()=>{
-      if(button.disabled||!isAdminPage())return;
-      revision++;button.disabled=true;
-      try{
-        const result=await toggleStoryLike(id,userId);
-        const story=adminStories.get(id);if(story)story.likeCount=result.count;
-        button.setAttribute('aria-pressed',String(result.liked));button.textContent=(result.liked?'♥':'♡')+' '+result.count;
-      }catch(e){console.warn('admin story like write',e);toast(storyLikeError(e))}
-      finally{button.disabled=false}
-    };
-  });
 }
 
 async function removeStory(student,id){
@@ -2013,17 +1925,10 @@ function reportData(student,updatedAt){
     records:records.map(({id,sid,...record})=>record),feedback:feedback(student,records),updatedAt};
 }
 
-// A story is a new document with a unique ID. Do not require a read of a
-// nonexistent document before creating it; older production rules may deny that read.
-// Retain the old supported payload when optional reaction metadata is not permitted.
+// Shared photos use the original single-document write, without reaction metadata.
 async function writeSharedStory(story){
-  const ref=F.doc(db,'stories',story.id);
-  const modern={...story,likeCount:0,expiresAt:F.Timestamp.fromMillis(Date.parse(story.createdAt)+CLASS_STORY_LIFETIME)};
-  try{await F.setDoc(ref,modern);return modern}
-  catch(e){
-    if(e?.code!=='permission-denied')throw e;
-    await F.setDoc(ref,story);return story;
-  }
+  await F.setDoc(F.doc(db,'stories',story.id),story);
+  return story;
 }
 function reportPhotoSheet(target,audience=''){
   const group=Array.isArray(target);
