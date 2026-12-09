@@ -277,6 +277,8 @@ html{background:var(--bg)}
 body{min-height:100vh;background:radial-gradient(60% 38% at 0% 4%,#e0243f3d,transparent 70%),radial-gradient(60% 40% at 100% 32%,#2a5cff33,transparent 70%),radial-gradient(70% 40% at 20% 100%,#e0243f26,transparent 70%),var(--bg);background-attachment:fixed}
 header,nav{background:#0a0609d9;border-color:var(--line)}
 header h1 img{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 7px #ffffff44)}
+/* Keep the original logo; avoid the rectangular white halo on dark headers. */
+:root:not([data-theme="light"]) header h1 img{filter:none;background:transparent;box-shadow:none}
 header button{color:#f6d98a;border-color:#f6d98a55}
 nav button.on{color:#f6d98a;text-shadow:0 0 12px #f6d98a88}
 .card,.stat{background:linear-gradient(160deg,#ffffff12,#ffffff06),var(--card);border:1px solid var(--line);box-shadow:0 22px 44px -30px #000}
