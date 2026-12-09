@@ -533,7 +533,7 @@ function beltSvg(name,w=56){
   if(!BELT_COLOR[name])return'';
   const stripe=name==='줄빨간띠(2급)',poom=name==='품띠';
   const base=poom?'#161616':stripe?'#C62828':name==='검정띠'?'#161616':BELT_COLOR[name];
-  const line=`stroke="${name==='검정띠'?'#f6d98a':'rgba(255,255,255,.45)'}" stroke-width="1" stroke-linejoin="round"`;
+  const line=`stroke="${name==='흰띠(무급)'?'#767676':name==='검정띠'?'#f6d98a':'rgba(255,255,255,.45)'}" stroke-width="${name==='흰띠(무급)'?1.6:1}" stroke-linejoin="round"`;
   const mid=stripe?'<path d="M3 16.5H61M30 20L21.5 37.5M34 20L42.5 37.5" stroke="#141414" stroke-width="3" fill="none"/>':
     poom?'<path d="M3 16h58v5H3zM31 21L25 39L19 38zM33 21L45 38L39 39z" fill="#C62828"/>':'';
   return`<svg class="belt" width="${w}" height="${Math.round(w*42/64)}" viewBox="0 0 64 42" role="img" aria-label="${name}"><g fill="${base}" ${line}><rect x="2" y="11" width="60" height="11" rx="3"/><path d="M28 19L17 37L25 40L35 22z"/><path d="M36 19L47 37L39 40L29 22z"/></g>${mid}<rect x="25" y="8" width="14" height="16" rx="4" fill="${base}" ${line}/>${stripe?'<path d="M26 16H38" stroke="#141414" stroke-width="3"/>':poom?'<path d="M26 16h12v7H26z" fill="#C62828"/>':''}<path d="M29 9L35 23" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/></svg>`}
