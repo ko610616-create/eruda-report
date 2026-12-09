@@ -26,7 +26,14 @@
       : data?.kind === 'staff' ? '새 전달사항이 있어요. 알림함을 확인해 주세요.' : '새 성장 리포트가 등록되었어요.';
     return {title, body};
   }
-  const shared = Object.freeze({title, presets, limit, length, validMessage, broadcast, notification});
+  function targetHash(data) {
+    const kind = data?.kind;
+    const id = typeof data?.eventId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(data.eventId) ? data.eventId : '';
+    const prefix = ['staff','signup'].includes(kind) ? '#admin' : '#push';
+    if (!['staff','signup','parent-reply','parent','broadcast'].includes(kind)) return '#push?push=parent';
+    return prefix+'?push='+kind+(id?'&id='+encodeURIComponent(id):'');
+  }
+  const shared = Object.freeze({title, presets, limit, length, validMessage, broadcast, notification, targetHash});
   if (typeof module === 'object' && module.exports) module.exports = shared;
   else globalThis.ErudaPush = shared;
 })();

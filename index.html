@@ -518,7 +518,7 @@ const TODAY=ymd(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const why=e=>{const c=String(e&&(e.code||e.message)||'').replace(/^firestore\//,'');return c==='permission-denied'?' (권한 없음: 관리자 계정인지 확인)':c==='timeout'?' (인터넷이 느려요. 와이파이를 확인해 주세요)':c?` (${c})`:''};
 const limit=(p,ms=45000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),m.length>25?5000:2200)}
+function toast(m,action=null){const t=$('#toast');t.textContent=m+(action?' · 눌러서 열기':'');t.classList.add('show');t.style.pointerEvents=action?'auto':'none';t.style.cursor=action?'pointer':'';t.onclick=action?()=>{t.classList.remove('show');t.onclick=null;t.style.pointerEvents='none';action()}:null;clearTimeout(t._t);t._t=setTimeout(()=>{t.classList.remove('show');t.onclick=null;t.style.pointerEvents='none'},action?7000:m.length>25?5000:2200)}
 // 에듀패밀리 측정 항목과 같게
 const FIT=[{k:'run',l:'10m 달리기',s:'10m',u:'초',low:true,lim:[1,20],d:2},{k:'jump',l:'제자리멀리뛰기',s:'멀리뛰기',u:'cm',lim:[10,350],d:0},{k:'situp',l:'윗몸일으키기',s:'윗몸',u:'회',lim:[1,150],d:0},{k:'moa',l:'모아뛰기',s:'모아',u:'회',lim:[1,500],d:0},{k:'alt',l:'번갈아뛰기',s:'번갈아',u:'회',lim:[1,500],d:0}];
 const FK=FIT.map(f=>f.k),FI=Object.fromEntries(FIT.map(f=>[f.k,f]));
@@ -816,7 +816,7 @@ async function registerPushDevice(uid){
     const data=payload.data;
     if(!pushEligible()||S.user.uid!==activePushOwner||pushOff(S.user.uid)||(data?.recipientUid&&data.recipientUid!==S.user.uid))return;
     const notice=ErudaPush.notification(data);
-    if(notice)toast(data?.kind==='broadcast'?notice.title+'\n'+notice.body:notice.body);
+    if(notice)toast(data?.kind==='broadcast'?notice.title+'\n'+notice.body:notice.body,()=>openPushTarget(data));
   });
   return true;
 }
@@ -954,6 +954,13 @@ $('#logout').onclick=async()=>{resetNoticeDelete();if(PUSH_ENABLED&&S.user)await
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
+function pushTarget(){
+  const m=location.hash.match(/^#(admin|push)\?push=(staff|signup|parent-reply|parent|broadcast)(?:&id=([A-Za-z0-9_-]{1,128}))?$/);
+  return m&&((m[1]==='admin')===['staff','signup'].includes(m[2]))?{kind:m[2],id:m[3]||''}:null;
+}
+function clearPushTarget(admin){history.replaceState(null,'',location.pathname+location.search+(admin?'#admin':''))}
+function openPushTarget(data){const hash=ErudaPush.targetHash(data);if(location.hash===hash)route();else location.hash=hash}
+function focusPushCard(el){if(!el)return;for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({block:'center',behavior:'smooth'});el.style.outline='2px solid #c6374b';setTimeout(()=>{el.style.outline=''},2200)}
 window.addEventListener('hashchange',()=>route());
 
 A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
@@ -990,6 +997,7 @@ async function route(){
     if(!u||isParentEmail(u.email))return adminLogin();
     return adminStart();
   }
+  if(isParent()&&pushTarget())entered=true;
   if(isParent()&&entered){document.body.classList.remove('at-door');return parentReport()}
   if(PARENT_TEST&&!u)document.body.classList.add('at-door');
   return parentLogin();
@@ -1080,14 +1088,18 @@ function parentReport(demo=null){
   nav.classList.remove('hide');
   nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
+  let replyTarget=!demo&&pushTarget()?.kind==='parent-reply'?pushTarget():null;
+  if(!demo&&pushTarget()&&!replyTarget)clearPushTarget(false);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
   const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;if(!demo)shared=[]};
   const stopSubs=()=>{subs.forEach(f=>f());subs=[];stopStories()};
   // 승인 보호자는 권한 받은 아이들(kids), 아직 승인 전인 기존 계정은 예전 리포트(legacy)
   const pages=()=>kids?kids.filter(k=>!k.denied).map(k=>({...(k.data||{}),name:k.data?.name||k.name,sid:k.sid,notice:k.name}))
     :legacy?[legacy,...(legacy.sibs||[])]:[];
+  let viewReplyPending=false;
   function render(){
     clearTimeout(expiryTimer);
+    if(replyTarget&&state==='ok'&&pages().length){active='notice';viewReplyPending=true;}
     if(!demo&&(active!=='stories'||state!=='ok'))stopStories();
     nav.querySelectorAll('[data-parent-tab]').forEach(button=>{
       const selected=button.dataset.parentTab===active;
@@ -1101,7 +1113,8 @@ function parentReport(demo=null){
       if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true,demo);return}
       const k=pages()[page]||pages()[0];
       if(!k){view.innerHTML='<div class="card empty">도장 승인 뒤에 보낼 수 있어요.</div>';return}
-      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo);return}
+      const target=viewReplyPending?replyTarget:null;viewReplyPending=false;replyTarget=null;if(target)clearPushTarget(false);
+      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo,target);return}
     view.dataset.p='';
     if(state==='error'){view.innerHTML='<div class="card empty">불러오지 못했어요. 새로고침해 주세요.</div>';return}
     if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`+(!demo?parentPushHtml():'');if(!demo)bindParentPush(view);return}
@@ -1348,6 +1361,9 @@ const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg
 const IC={chart:'M4 20V11M10 20V4M16 20v-6M3 20h18',photo:'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',people:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.9.9 3 2.9 3 5.5',belt:'M3 9h18v5H3zM10 9v5M14 9v5M10.5 14 8 21M13.5 14 16 21',pen:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01'};
 const TABS=[['notices',icon('M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4'),'알림'],['belt',icon(IC.belt),'띠 관리'],['quick',icon(IC.pen),'측정 입력'],['report',icon(IC.chart),'리포트'],['stories',icon(IC.photo),'이루다 스토리'],['help',icon(IC.help),'사용법']];
 function renderAdmin(){
+  const target=pushTarget();
+  if(target?.kind==='staff'){if(S.tab==='quick')qDraft();S.sel=null;S.tab='notices';}
+  if(target?.kind==='signup'){if(S.owner){if(S.tab==='quick')qDraft();S.sel=null;S.tab='parents';}else clearPushTarget(true)}
   $('#nav').classList.remove('hide');
   $('#nav').innerHTML=[...TABS.filter(t=>t[0]!=='help'),...(S.owner?[['parents',icon(IC.people),'학부모']]:[]),['students',icon(IC.people),'원생']].map(([k,i,l])=>`<button class="${S.tab===k||k==='notices'&&S.tab==='staffNotices'?'on':''}" data-tab="${k}"><span class="ic">${i}</span>${l}</button>`).join('');
   $('#nav').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(S.tab==='quick')qDraft();S.sel=null;S.tab=b.dataset.tab;window.scrollTo(0,0);renderAdmin();if(S.tab==='notices'&&!stopNotices)watchNotices()});
@@ -1361,6 +1377,11 @@ function renderAdmin(){
   view.innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
   view.dataset.noticeScope=scope;
   if(noticePage){const archive=view.querySelector('details[data-past-notices]');if(archive)archive.open=pastWasOpen;for(const d of view.querySelectorAll('details[data-notice-card]')){if(d.closest('details[data-past-notices]')&&!pastWasOpen)continue;const previous=opened.get(d.dataset.noticeCard);if(previous===d.dataset.noticeSeen||previous==='0'&&d.dataset.noticeSeen==='1')d.open=true;}}
+  if(target?.kind==='staff'&&S.tab==='notices'){
+    const el=[...view.querySelectorAll('[data-notice-card]')].find(x=>x.dataset.noticeCard===target.id);
+    if(el){clearPushTarget(true);focusPushCard(el)}
+    else if(!target.id||noticeLoadState==='ready'){clearPushTarget(true);if(target.id)toast('해당 알림이 없거나 삭제되었어요.')}
+  }
   parentBadge();if(S.tab==='parents')drawParents();
   $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.toggle('hide',!S.owner);$('#bell').classList.toggle('on',S.tab==='staff');noticeBadge();
   installPromo(false);showPushButton();
@@ -2438,6 +2459,8 @@ function vParents(){return`<div class="card"><h2>👪 학부모 관리</h2><div 
 async function drawParents(){
   const box=$('#pList');if(!box||S.tab!=='parents')return;
   const c=parentCoverage();const coverage=$('#parentCoverage');if(coverage)coverage.innerHTML=parentCoverageHtml(c);
+  const target=pushTarget()?.kind==='signup'?pushTarget():null;
+  if(target){const g=(S.guardians||[]).find(x=>x.id===target.id);S.pf=g?.status==='approved'?'ok':g&&g.status!=='pending'?'held':'wait';S.pq='';}
   const f=S.pf||'wait';
   if(f==='missing'){const q=normName(S.pq||'');box.innerHTML=!c?'<div class="card empty">서버 확인 후 명단이 표시돼요.</div>':c.missing.filter(x=>!q||normName(x.name).includes(q)).map(x=>`<div class="card"><b>${esc(x.name)}</b> <span class="meta">${esc(x.cls||'')}</span></div>`).join('')||'<div class="card empty">해당 원생이 없어요.</div>';return}
   const keys=await keyMap();
@@ -2450,10 +2473,12 @@ async function drawParents(){
     const list=(S.guardians||[]).filter(g=>f==='wait'?g.status==='pending':f==='ok'?g.status==='approved':['held','rejected','revoked'].includes(g.status))
       .filter(g=>!q||name(g).includes(q)||byPhone(g))
       .sort((a,b)=>(a.via==='legacy')-(b.via==='legacy')||msOf(b.createdAt)-msOf(a.createdAt));
+    if(target?.id){const i=list.findIndex(g=>g.id===target.id);if(i>0)list.unshift(...list.splice(i,1));}
     const bulk=f==='wait'?list.filter(g=>g.via==='legacy'&&matchGuardian(g,keys).student):[];
     box.innerHTML=(bulk.length?`<div class="card"><b>번호가 일치하는 기존 계정 ${bulk.length}개</b><div class="note">예전부터 쓰던 계정이에요. 확인 후 한 번에 승인할 수 있어요.</div><button class="btn full" id="pBulk">명단 확인하고 한 번에 승인</button></div>`:'')
       +(list.slice(0,40).map(g=>guardianCard(g,keys)).join('')||'<div class="card empty">해당하는 학부모가 없어요.</div>')
       +(list.length>40?`<div class="note">${list.length}명 중 40명만 보여요. 이름으로 검색해 주세요.</div>`:'');
+    if(target){const el=[...box.querySelectorAll('[data-g]')].find(x=>x.dataset.g===target.id);if(el){clearPushTarget(true);focusPushCard(el)}else if(!target.id||S.parentCoverageReady?.guardians){clearPushTarget(true);if(target.id)toast('해당 가입 신청이 없거나 삭제되었어요.')}}
     const bulkBtn=box.querySelector('#pBulk');
     if(bulkBtn)bulkBtn.onclick=()=>{
       const rows=bulk.map(g=>({g,kids:matchGuardian(g,keys).pick.map(p=>p.s)}));
@@ -2546,7 +2571,7 @@ $('#view').addEventListener('click',async e=>{
 // ---------- 사범님께 알리기: 학부모 → 도장 (결석·지각·일정 변동) ----------
 const NOTICE_TYPES=['결석','지각','조퇴','시간 변경','차량 변동','기타'];
 function daysBetween(a,b){const out=[],d=new Date(a+'T00:00:00');while(ymd(d)<=b&&out.length<=14){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
-function noticeSheet(name,sid,asPage,demo=null){
+function noticeSheet(name,sid,asPage,demo=null,target=null){
   const sheet=asPage?pageSheet:window.__sheet;
   const key=demo?'test:'+demo.uid:sid?S.user.uid:S.user.email.split('@')[0];
   const bg=sheet(`<h3>📩 ${name?esc(name)+' · ':''}사범님께 알리기</h3><div class="chips" style="flex-wrap:wrap">${NOTICE_TYPES.map((t,i)=>`<button type="button" class="chip ${i?'':'on'}" data-nt="${t}">${t}</button>`).join('')}</div>
@@ -2556,7 +2581,7 @@ function noticeSheet(name,sid,asPage,demo=null){
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
    ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
   if(demo){bg.querySelector('#ntSend').textContent='테스트 알림 보내기';bg.querySelector('#ntMemo').insertAdjacentHTML('afterend','<div class="note">[테스트] 표시와 함께 실제 관리자 알림함에 전달됩니다.</div>')}
-  if(asPage)myNotices(key,bg.querySelector('#ntMine'));
+  if(asPage)myNotices(key,bg.querySelector('#ntMine'),target?'replies':'sent',20,target?.id||'');
   let type=NOTICE_TYPES[0];
   bg.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{type=b.dataset.nt;bg.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===b))});
   bg.querySelector('#ntDate').onchange=e=>{const end=bg.querySelector('#ntEnd');end.min=e.target.value;if(end.value<e.target.value)end.value=e.target.value};
@@ -2582,7 +2607,7 @@ function noticeTime(value){
 function validNoticeReply(n){const r=n?.reply;return r&&typeof r.text==='string'&&r.text.trim()&&typeof r.byName==='string'?r:null}
 function noticeReplyHtml(n){const r=validNoticeReply(n);if(!r)return '';return '<div class="note" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"><b>💬 '+esc(r.byName)+' 답장</b><div class="meta">'+esc(noticeTime(r.createdAt))+'</div><div>'+esc(r.text)+'</div></div>'}
 const parentNoticeOwnKey=(key,account,email)=>typeof key==='string'&&!!key&&!key.includes(':')&&(key===account||email===key+'@'+PARENT_DOMAIN);
-async function myNotices(key,box,mode='sent',visible=20){
+async function myNotices(key,box,mode='sent',visible=20,targetId=''){
   if(!box?.isConnected)return;const account=S.user?.uid;if(!account||auth.currentUser?.uid!==account)return;
   const seq=(box._noticeSeq||0)+1;box._noticeSeq=seq;const current=()=>box.isConnected&&box._noticeSeq===seq&&S.user?.uid===account&&auth.currentUser?.uid===account;
   const tabs=(count)=>'<div class="row" style="margin-bottom:10px"><button type="button" class="btn '+(mode==='sent'?'':'ghost')+' grow" data-notice-mode="sent">보낸 알림</button><button type="button" class="btn '+(mode==='replies'?'':'ghost')+' grow" data-notice-mode="replies">답장 수신함'+(Number.isInteger(count)?' ('+count+')':'')+'</button></div>';
@@ -2590,10 +2615,10 @@ async function myNotices(key,box,mode='sent',visible=20){
   const heading=mode==='replies'?'답장 수신함':'보낸 알림';box.innerHTML=tabs()+'<h3>'+heading+'</h3><div class="note">불러오는 중…</div>';bind();
   try{const l=(await limit(F.getDocsFromServer(F.query(F.collection(db,'notices'),F.where('key','==',key))),15000)).docs.map(d=>({...d.data(),id:d.id}));
     if(!current())return;const replies=l.filter(validNoticeReply).sort((a,b)=>{const time=x=>{const t=x.reply.createdAt;return +(t?.toDate?.()||new Date(t||0))||0};return time(b)-time(a)});
-    const sorted=mode==='replies'?replies:l.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));const list=sorted.slice(0,visible),canDelete=mode==='sent'&&parentNoticeOwnKey(key,account,S.user?.email);
+    const sorted=mode==='replies'?replies:l.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));const target=targetId&&sorted.find(n=>n.id===targetId);const list=target&&!sorted.slice(0,visible).includes(target)?[target,...sorted.filter(n=>n.id!==targetId).slice(0,visible-1)]:sorted.slice(0,visible),canDelete=mode==='sent'&&parentNoticeOwnKey(key,account,S.user?.email);
     const who=n=>{n=n==='관장님'?'큰사범님':staffDisplay(n);return /사범|관장|실장/.test(n)?n:n+' 사범님'};
     box.innerHTML=tabs(replies.length)+'<div class="row"><h3 class="grow">'+heading+' ('+sorted.length+'건)</h3><button type="button" class="btn ghost sm" data-reload-notices>새로고침</button></div>'+
-    (list.length?list.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];return '<div class="fitrow" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+'<div class="meta">'+(names.length?'✓ '+esc(names.join(', '))+'이 확인했어요':'아직 확인 전이에요')+'</div>'+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'">삭제</button></div>':'')+'</div>'}).join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');bind();
+    (list.length?list.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];return '<div class="fitrow" data-parent-notice-id="'+esc(n.id)+'" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+'<div class="meta">'+(names.length?'✓ '+esc(names.join(', '))+'이 확인했어요':'아직 확인 전이에요')+'</div>'+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'">삭제</button></div>':'')+'</div>'}).join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');bind();if(targetId){const el=[...box.querySelectorAll('[data-parent-notice-id]')].find(x=>x.dataset.parentNoticeId===targetId);if(el)focusPushCard(el);else toast('해당 답장이 없거나 삭제되었어요.')}
     let deleting=false;box.querySelectorAll('[data-parent-notice-delete]').forEach(b=>b.onclick=async()=>{const n=list.find(x=>x.id===b.dataset.parentNoticeDelete);if(deleting||!current()||!canDelete||!n||n.key!==key)return;if(!confirm('보낸 알림을 삭제할까요?\n이미 지도진이 확인했거나 답장한 경우에도 도장 알림함과 답장 내역에서 함께 사라집니다. 이미 전달된 푸시나 확인한 내용은 회수할 수 없습니다.'))return;if(!current())return;deleting=true;b.disabled=true;try{await F.runTransaction(db,async tx=>{if(!current()||!parentNoticeOwnKey(key,account,S.user?.email))throw Error('로그인 상태가 변경되었어요.');const ref=F.doc(db,'notices',n.id),snap=await tx.get(ref);if(!snap.exists())return;const d=snap.data();if(d.key!==key||!NOTICE_TYPES.includes(d.type)||d.createdAt!==n.createdAt||d.date!==n.date||d.memo!==n.memo)throw Error('알림이 변경되었어요. 새로고침 후 다시 시도해 주세요.');tx.delete(ref)});if(current()){toast('보낸 알림을 삭제했어요');await myNotices(key,box,mode,visible)}}catch(e){if(current())toast('삭제하지 못했어요. '+why(e))}finally{deleting=false;if(current())b.disabled=false}});
   }catch(e){console.warn('알림 조회 실패',e?.code);if(current()){box.innerHTML=tabs()+'<h3>'+heading+'</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';bind()}}
 }
@@ -2607,7 +2632,7 @@ function acceptNoticeSnapshot(snap,announce){
   const confirmed=!snap.metadata?.fromCache&&!snap.metadata?.hasPendingWrites;
   noticeLoadState=confirmed?'ready':snap.metadata?.fromCache?'cache':'pending';noticeLoadError='';
   if(confirmed){noticeServerAt=new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'});if(added||removed)noticeDelta='최근 서버 변경: 추가 '+added+'건 / 제거 '+removed+'건';
-    if(announce&&added)toast('📩 새 알림 '+added+'건 · 알림함에 표시했어요')}
+    if(announce&&added){const fresh=next.filter(n=>!old.has(n.id)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));toast('📩 새 알림 '+added+'건',()=>openPushTarget({kind:'staff',eventId:fresh[0]?.id}))}}
 }
 function watchNotices(){
   if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;

@@ -38,7 +38,7 @@ export async function sendReportOrStaff({db,auth,fcm}, t, now) {
      let status='skipped_read';
      try{
        if(t.kind!=='parent'||await stillUnread(db,t.uid,reserved)){
-         await fcm.send({token:device.data().token,data:{kind:t.kind},webpush:{headers:{TTL:'300',Urgency:'normal'}}});
+         await fcm.send({token:device.data().token,data:{kind:t.kind,recipientUid:t.uid,...(t.kind!=='parent'?{eventId:reserved.at(-1).id}:{})},webpush:{headers:{TTL:'300',Urgency:'normal'}}});
          status='accepted';
        }
      }catch(e){
