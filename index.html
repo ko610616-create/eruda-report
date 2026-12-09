@@ -617,8 +617,23 @@ function broadcastOwner(){
   return PUSH_ENABLED&&masterAllowed()&&S.user.uid===webPushConfig.ownerUid?S.user.uid:null;
 }
 const broadcasts=broadcastUI({F,db,sheet,esc,toast,owner:broadcastOwner,config:()=>webPushConfig,test:testBroadcast});
-let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false;
+let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false,pushRegistering=null,pushStopping=false;
+let pushRefreshAt=0,pushRetryAt=0,pushStatusError='';
 const pushOptKey='eruda-push-opt-in-v1';
+const pushOffKey=uid=>'eruda-push-opt-out-v2:'+uid;
+const pushRead=key=>{try{return localStorage.getItem(key)}catch(e){return null}};
+const pushWrite=(key,value)=>{try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)}catch(e){}};
+const pushOff=uid=>pushRead(pushOffKey(uid))==='1';
+const pushConsented=uid=>pushRead(pushOptKey)===uid&&!pushOff(uid);
+const PUSH_REFRESH_MS=6*60*60*1000;
+function pushResetSession(){
+  activePushOwner=null;pushRefreshAt=0;pushRetryAt=0;pushStatusError='';
+  pushUnsubscribe?.();pushUnsubscribe=null;
+}
+function pushCanRegister(uid){return !pushStopping&&pushEligible()&&S.user.uid===uid&&window.Notification?.permission==='granted'&&!pushOff(uid)}
+function pushDue(now=Date.now()){
+  return pushEligible()&&!pushStopping&&!document.hidden&&window.Notification?.permission==='granted'&&pushConsented(S.user.uid)&&!pushRegistering&&!pushRefreshing&&!pushRequesting&&now>=pushRetryAt&&(activePushOwner!==S.user.uid||now-pushRefreshAt>=PUSH_REFRESH_MS);
+}
 const pushIos=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function pushSupportMessage(){
   if(pushIos()&&!inApp())return '아이폰·아이패드는 Safari 공유 메뉴에서 홈 화면에 추가한 뒤 앱을 열어 주세요.';
@@ -636,26 +651,42 @@ function signupPushHtml(){
   return '<div id="signupOptIn" '+(PUSH_ENABLED?'':'hidden')+' class="note" style="margin-top:14px"><b>🔔 도장 알림 받기 (선택)</b><div>새 성장 리포트와 도장 공지사항을 휴대폰으로 받을 수 있어요.</div><button type="button" class="btn ghost full" id="joinPush" style="margin-top:8px">알림 받기</button><div id="joinPushStatus" class="meta" role="status" style="margin-top:6px"></div></div>';
 }
 function parentPushHtml(){
-  if(!pushEligible())return '';
-  if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')return '';
-  return '<div class="card" style="margin-bottom:12px"><h2>🔔 도장 알림 받기</h2><div class="note">성장 리포트와 도장 공지를 놓치지 않도록 알림을 켜 주세요.</div><button type="button" class="btn full" data-push-enable style="margin-top:10px">알림 받기</button><div class="meta" data-push-status role="status" style="margin-top:6px"></div></div>';
+  if(!pushEligible()||pushOff(S.user.uid))return '';
+  if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted'&&!pushStatusError)return '';
+  const problem=pushSupportMessage(),granted=window.Notification?.permission==='granted';
+  return '<div class="card" data-parent-push style="margin-bottom:12px"><h2>🔔 도장 알림 받기</h2><div class="note">'+esc(problem||'성장 리포트와 도장 공지를 놓치지 않도록 이 기기의 알림을 연결해 주세요. 기존에 가입한 학부모님도 한 번 확인해 주세요.')+'</div><button type="button" class="btn full" data-push-enable style="margin-top:10px">'+(granted?'알림 다시 연결':'알림 받기')+'</button><div class="meta" data-push-status role="status" style="margin-top:6px">'+esc(pushStatusError)+'</div></div>';
 }
 function bindParentPush(view){
   const b=view.querySelector('[data-push-enable]');if(!b)return;
-  b.onclick=()=>enablePushNow(view.querySelector('[data-push-status]'));
+  b.onclick=async()=>{b.disabled=true;try{await enablePushNow(view.querySelector('[data-push-status]'))}finally{b.disabled=false}};
+}
+function paintPushControls(){
+  const b=$('#pushOpt');if(!b)return;
+  const eligible=pushEligible();
+  b.classList.toggle('hide',!eligible);if(!eligible)return;
+  const granted=window.Notification?.permission==='granted',connected=activePushOwner===S.user.uid&&granted&&!pushStatusError;
+  b.textContent=connected?'🔔 알림 연결됨':granted&&!pushOff(S.user.uid)?'🔔 알림 다시 연결':'🔔 알림 받기';
+  const view=$('#view'),card=view?.querySelector('[data-parent-push]');
+  if(card&&(connected||pushOff(S.user.uid))){card.remove();return}
+  if(!card&&isParent()&&$('#nav')?.querySelector('[data-parent-tab="report"].on')&&view){
+    const html=parentPushHtml();if(html){view.insertAdjacentHTML('afterbegin',html);bindParentPush(view)}
+  }
+  const status=view?.querySelector('[data-push-status]');if(status&&pushStatusError)status.textContent=pushStatusError;
 }
 async function enablePushNow(status){
-  if(!pushEligible()||pushRequesting)return false;
+  if(!pushEligible()||pushRequesting||pushStopping)return false;
   const report=t=>{if(status?.isConnected)status.textContent=t;else toast(t)};
   const uid=S.user.uid;pushRequesting=true;
   try{
     const permission=await requestPushPermission();
     if(permission!=='granted'){report('알림을 허용해 주세요. 가입과 리포트 이용은 계속할 수 있어요.');return false}
-    if(!pushEligible()||S.user.uid!==uid)return false;
-    try{localStorage.setItem(pushOptKey,uid)}catch(e){}
-    const ok=await registerPush();report(ok?'알림 받기가 설정되었어요.':'등록하지 못했어요. 다시 눌러 주세요.');showPushButton();return ok;
-  }catch(e){report(e.message||'알림을 등록하지 못했어요.');return false}
-  finally{pushRequesting=false}
+    if(!pushEligible()||S.user.uid!==uid||pushStopping)return false;
+    pushWrite(pushOffKey(uid),null);pushWrite(pushOptKey,uid);
+    const ok=await registerPush();
+    if(!ok){if(S.user?.uid===uid){pushStatusError='등록하지 못했어요. 다시 눌러 주세요.';report(pushStatusError)}return false}
+    report('알림 받기가 설정되었어요.');return true;
+  }catch(e){if(S.user?.uid===uid){pushStatusError=e.code==='permission-denied'?'알림 등록 권한을 확인해 주세요. 도장에 문의해 주세요.':(e.message||'알림을 등록하지 못했어요.');report(pushStatusError)}return false}
+  finally{pushRequesting=false;paintPushControls()}
 }
 const pushReadsDone=new Set(),pushReadsPending=new Set();
 function reportPushMonth(r){
@@ -675,36 +706,63 @@ const pushDeviceId=()=>{let id=localStorage.getItem(pushIdKey);if(!id){id=crypto
 async function pushSdk(){const M=await (messagingSdk||=import(`https://www.gstatic.com/firebasejs/${V}/firebase-messaging.js`));if(!await M.isSupported())throw new Error('이 브라우저는 푸시를 지원하지 않아요.');return {M,m:M.getMessaging(app)}}
 function pushEligible(){return PUSH_ENABLED&&!PARENT_TEST&&!!S.user&&auth.currentUser?.uid===S.user.uid&&(!demoHash())&&(isParent()||isAdminPage()&&loaded)}
 function pushDoc(uid){return F.doc(db,'pushDevices',uid,'devices',pushDeviceId())}
-async function disablePush(uid){
-  if(!PUSH_ENABLED||!uid)return;
-  let ok=false;try{await F.deleteDoc(pushDoc(uid));ok=true}catch(e){console.warn('push deregistration',e)}
-  try{const {M,m}=await pushSdk();await M.deleteToken(m);ok=true}catch(e){console.warn('token removal',e)}
-  activePushOwner=null;pushUnsubscribe?.();pushUnsubscribe=null;
-  try{localStorage.removeItem(pushOptKey)}catch(e){}
-  return ok;
+async function disablePush(uid,explicit=true){
+  if(!PUSH_ENABLED||!uid||pushStopping)return false;
+  pushStopping=true;
+  if(explicit){pushWrite(pushOffKey(uid),'1');if(pushRead(pushOptKey)===uid)pushWrite(pushOptKey,null)}
+  try{
+    if(pushRegistering)await pushRegistering.catch(()=>false);
+    let ok=false;
+    try{await F.deleteDoc(pushDoc(uid));ok=true}catch(e){console.warn('push deregistration',e)}
+    try{const {M,m}=await pushSdk();await M.deleteToken(m);ok=true}catch(e){console.warn('token removal',e)}
+    pushResetSession();
+    return ok;
+  }finally{pushStopping=false;paintPushControls()}
 }
-async function registerPush(){
-  if(!pushEligible()||!webPushConfig?.vapidKey||Notification.permission!=='granted')return false;
-  const uid=S.user.uid,{M,m}=await pushSdk();
+function registerPush(){
+  const uid=S.user?.uid;
+  if(!uid||!pushCanRegister(uid)||!webPushConfig?.vapidKey)return Promise.resolve(false);
+  if(pushRegistering)return pushRegistering;
+  pushRegistering=registerPushDevice(uid).finally(()=>{pushRegistering=null});
+  return pushRegistering;
+}
+async function registerPushDevice(uid){
+  const {M,m}=await pushSdk();
+  if(!pushCanRegister(uid))return false;
   const reg=await navigator.serviceWorker.register('./firebase-messaging-sw.js',{scope:'./'});
   const ready=await navigator.serviceWorker.ready;
   if(ready.scope!==reg.scope)throw new Error('서비스 워커 범위가 일치하지 않아요.');
+  if(!pushCanRegister(uid))return false;
   const token=await M.getToken(m,{vapidKey:webPushConfig.vapidKey,serviceWorkerRegistration:ready});
-  if(!token||!pushEligible()||uid!==S.user.uid)return false;
+  if(!token||!pushCanRegister(uid))return false;
   await F.setDoc(pushDoc(uid),{token,updatedAt:F.serverTimestamp()});
-  activePushOwner=uid;
-  try{localStorage.setItem(pushOptKey,uid)}catch(e){}
+  if(!pushCanRegister(uid))return false;
+  activePushOwner=uid;pushRefreshAt=Date.now();pushRetryAt=0;pushStatusError='';
+  pushWrite(pushOptKey,uid);
   if(!pushUnsubscribe)pushUnsubscribe=M.onMessage(m,payload=>{
     const data=payload.data;
-    if(!pushEligible()||S.user.uid!==activePushOwner||(data?.recipientUid&&data.recipientUid!==S.user.uid))return;
+    if(!pushEligible()||S.user.uid!==activePushOwner||pushOff(S.user.uid)||(data?.recipientUid&&data.recipientUid!==S.user.uid))return;
     const notice=ErudaPush.notification(data);
     if(notice)toast(data?.kind==='broadcast'?notice.title+'\n'+notice.body:notice.body);
   });
   return true;
 }
-function showPushButton(){const b=$('#pushOpt');if(!b)return;b.classList.toggle('hide',!pushEligible());if(!pushEligible())return;b.textContent=activePushOwner===S.user.uid&&window.Notification?.permission==='granted'?'🔔 알림 설정':'🔔 알림 받기';
-  try{if(activePushOwner!==S.user.uid&&localStorage.getItem(pushOptKey)===S.user.uid&&window.Notification?.permission==='granted'&&!pushRefreshing&&!pushRequesting){pushRefreshing=registerPush().catch(e=>console.warn('push refresh failed',e)).finally(()=>pushRefreshing=null)}}catch(e){}
+function showPushButton(){
+  paintPushControls();
+  if(!pushDue())return;
+  const uid=S.user.uid;pushRetryAt=Date.now()+60000;
+  pushRefreshing=registerPush().then(ok=>{
+    if(!ok&&S.user?.uid===uid&&!pushStopping)pushStatusError='알림 연결을 확인하지 못했어요. 다시 연결해 주세요.';
+    return ok;
+  }).catch(e=>{
+    if(S.user?.uid===uid)pushStatusError='알림 자동 갱신에 실패했어요. 다시 연결해 주세요.';
+    console.warn('push refresh failed',e);return false;
+  }).finally(()=>{pushRefreshing=null;paintPushControls()});
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)showPushButton()});
+window.addEventListener('focus',()=>showPushButton());
+window.addEventListener('online',()=>{pushRetryAt=0;showPushButton()});
+setInterval(()=>{if(!document.hidden)showPushButton()},60000);
 async function pushSettings(){
   if(!pushEligible())return;
   if(!('Notification' in window)||!('serviceWorker' in navigator)){toast('지원되는 브라우저 또는 홈 화면 앱으로 열어 주세요.');return}
@@ -818,14 +876,14 @@ $('#bell').onclick=()=>{if(!isAdminPage()||!loaded||!S.owner||auth.currentUser?.
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
   if(titleTaps.length>=5){titleTaps=[];if(S.tab==='quick')qDraft();S.sel=null;S.tab='help';window.scrollTo(0,0);renderAdmin()}};
 $('#home').onclick=()=>{if(!loaded||!(S.owner||S.canHome))return;showAdminIntro=true;entered=false;document.body.classList.remove('at-door');location.hash='';window.scrollTo(0,0)};
-$('#pushOpt').onclick=()=>{if(!pushEligible())return;if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted')pushSettings();else enablePushNow()};
-$('#logout').onclick=async()=>{resetNoticeDelete();if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
+$('#pushOpt').onclick=()=>{if(!pushEligible())return;if(activePushOwner===S.user.uid&&window.Notification?.permission==='granted'&&!pushStatusError)pushSettings();else enablePushNow()};
+$('#logout').onclick=async()=>{resetNoticeDelete();if(PUSH_ENABLED&&S.user)await disablePush(S.user.uid,false);stopParents.forEach(f=>f());stopParents=[];S.guardians=S.grants=S.invites=[];stopNotices?.();stopNotices=undefined;S.notices=[];pmode='login';entered=false;showAdminIntro=false;loaded=false;S.owner=false;S.canHome=false;S.canNoticeWrite=false;S.staff=[];S.tab='students';A.signOut(auth)};
 const isAdminPage=()=>!PARENT_TEST&&location.hash.startsWith('#admin');
 if(PARENT_TEST){$('#testBar').hidden=false;$('#testBack').onclick=()=>location.assign(location.pathname+'#admin')}
 else $('#testBack').onclick=()=>{parentDemo=null;location.hash='#admin'};
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -927,7 +985,7 @@ function parentLogin(){
         const uid=auth.currentUser?auth.currentUser.uid:S.user.uid,ref=F.doc(db,'guardians',uid);
         if((await F.getDoc(ref)).exists())toast('이미 신청하신 번호예요');
         else{await F.setDoc(ref,{...apply,email:mine,status:'pending',sponsor:'',via:'signup',createdAt:new Date().toISOString()});toast('가입 신청을 보냈어요')}
-        if(PUSH_ENABLED&&!PARENT_TEST&&joinPushConsent&&auth.currentUser?.uid===uid){try{localStorage.setItem(pushOptKey,uid)}catch(e){}if(S.user?.uid===uid)showPushButton()}
+        if(PUSH_ENABLED&&!PARENT_TEST&&joinPushConsent&&auth.currentUser?.uid===uid){pushWrite(pushOffKey(uid),null);pushWrite(pushOptKey,uid);if(S.user?.uid===uid)showPushButton()}
       }else{
         try{await A.signInWithEmailAndPassword(auth,email,pw)}
         catch(e){if(!/invalid-credential|wrong-password|user-not-found/.test(String(e?.code)))throw e;await A.signInWithEmailAndPassword(auth,mine,pw)}
