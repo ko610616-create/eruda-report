@@ -456,6 +456,15 @@ body:has(.gate) #gateTheme{position:fixed;right:12px;top:calc(12px + env(safe-ar
 :root[data-theme="light"] .schools b{background:#fff;box-shadow:none;border-color:var(--line)}
 :root[data-theme="light"] .door .card{box-shadow:0 12px 32px -24px #52332855}
 @media(max-width:420px){header{gap:5px;padding-inline:8px;flex-wrap:wrap}header h1{flex:1 0 100%;min-width:0}header .theme-toggle{min-height:34px;padding:6px 9px;font-size:.75rem}header button:not(.theme-toggle){padding-inline:7px}}
+header.parent-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px}
+header.parent-header h1{grid-column:1;grid-row:1;min-width:0;white-space:normal;line-height:1.3}
+header.parent-header #themeToggle{grid-column:2;grid-row:1;justify-self:end}
+header.parent-header #pushOpt{grid-column:1;grid-row:2;justify-self:start;min-height:34px;font-size:.8rem;font-weight:800;padding:6px 10px;max-width:100%;white-space:normal;text-align:left}
+header.parent-header #logout{grid-column:2;grid-row:2;justify-self:end}
+#pushOpt[data-push-state="connected"]{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
+#pushOpt[data-push-state="blocked"],#pushOpt[data-push-state="error"]{color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
+#pushOpt[data-push-state="off"],#pushOpt[data-push-state="unconnected"]{color:var(--ink);border-color:var(--line);background:var(--card)}
+body:has(.gate) header.parent-header{display:none}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -722,7 +731,12 @@ function paintPushControls(){
   const eligible=pushEligible();
   b.classList.toggle('hide',!eligible);if(!eligible)return;
   const granted=window.Notification?.permission==='granted',connected=activePushOwner===S.user.uid&&granted&&!pushStatusError;
-  b.textContent=connected?'🔔 알림 연결됨':granted&&!pushOff(S.user.uid)?'🔔 알림 다시 연결':'🔔 알림 받기';
+  const off=pushOff(S.user.uid),problem=pushSupportMessage();
+  const state=off?'off':connected?'connected':window.Notification?.permission==='denied'?'blocked':problem||pushStatusError?'error':'unconnected';
+  b.dataset.pushState=state;
+  b.textContent=state==='connected'?'🔔 알림 연결됨':state==='off'?'🔕 알림 꺼짐':state==='blocked'?'🔕 알림 차단됨':state==='error'?(pushIos()&&!inApp()?'🔔 알림 · 앱 설치 필요':'🔔 알림 연결 확인 필요'):granted?'🔔 알림 다시 연결':'🔔 알림 미연결';
+  b.title=problem||pushStatusError||'휴대폰 알림 상태 및 설정';
+  b.setAttribute('aria-label',b.textContent+' · 알림 설정');
   const view=$('#view'),card=view?.querySelector('[data-parent-push]');
   if(card&&(connected||pushOff(S.user.uid))){card.remove();return}
   if(!card&&isParent()&&$('#nav')?.querySelector('[data-parent-tab="report"].on')&&view){
@@ -927,7 +941,7 @@ let showAdminIntro=false; // Preserve explicit, permitted home navigation.
 let parentDemo=null;
 const demoAllowed=()=>!PARENT_TEST&&loaded&&S.owner===true&&!!S.user&&auth.currentUser?.uid===S.user.uid&&parentDemo?.uid===S.user.uid;
 const demoHash=()=>/^#parent-preview(?:-intro)?$/.test(location.hash);
-function setHeader(title,showLogout){$('#pushOpt').classList.add('hide');$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!(isAdminPage()&&loaded&&(S.owner||S.canHome)));$('#bell').classList.add('hide')}
+function setHeader(title,showLogout){document.querySelector('header').classList.toggle('parent-header',!isAdminPage());$('#pushOpt').classList.add('hide');$('#title').innerHTML=`<img src="${LOGO}" alt="">`+esc(title);$('#logout').classList.toggle('hide',!showLogout);$('#home').classList.toggle('hide',!(isAdminPage()&&loaded&&(S.owner||S.canHome)));$('#bell').classList.add('hide')}
 $('#bell').onclick=()=>{if(!isAdminPage()||!loaded||!S.owner||auth.currentUser?.uid!==S.user?.uid)return;if(S.tab==='quick')qDraft();S.sel=null;S.tab='staff';window.scrollTo(0,0);renderAdmin()};
 // 사용법(숨김): 사범님 화면에서 제목을 3초 안에 5번 누르기
 let titleTaps=[];$('#title').onclick=()=>{if(!isAdminPage()||!loaded)return;const t=Date.now();titleTaps=[...titleTaps.filter(x=>t-x<3000),t];
