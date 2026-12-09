@@ -2786,14 +2786,16 @@ function parentNoticeRankHtml(rank){
   return rank.label?'<span class="row" style="gap:4px;flex-wrap:wrap">'+(rank.belt?beltSvg(rank.belt,36):'')+'<b>'+esc(rank.label)+'</b></span>':'';
 }
 function staffNoteParts(memo){const m=String(memo||'').match(/^\[([^\]\n]{1,110})\]\s*([\s\S]*)$/);return m?{label:m[1],body:m[2]}:{label:'',body:String(memo||'')}}
+function staffNoticeRank(label,students=S.students||[]){
+  const fields=String(label||'').split(' · '),subject=(fields[1]||'').trim();
+  if(!subject)return {label:'',belt:''};
+  // Match the current roster just as on parent notices; avoid guessing duplicate names.
+  return staffNoteRank(subject,students);
+}
 function staffNoteLabelHtml(label,subjectInTitle=false){
-  const fields=label.split(' · '),subject=fields[1]||'';
-  const rank=staffNoteRank(subject,S.students||[]);
+  const fields=label.split(' · '),rank=staffNoticeRank(label);
   const show=subjectInTitle?fields[0]:fields.slice(0,2).join(' · ');
-  // Use the rank captured at posting when available; older alerts get the current roster rank.
-  const saved=fields.slice(2).join(' · '),display=saved||rank.label;
-  const belt=display===rank.label?rank.belt:BELT_ORDER.find(b=>b===display)||(/^\d품/.test(display)?'품띠':'');
-  return '<span class="tag B">'+esc(show)+'</span>'+(display?'<span class="row" style="gap:4px">'+(belt?beltSvg(belt,36):'')+'<b>'+esc(display)+'</b></span>':'');
+  return '<span class="tag B">'+esc(show)+'</span>'+parentNoticeRankHtml(rank);
 }
 function ownerNoticeSheet(mode='auto'){
   if(!canWriteNotice()||mode==='general'&&!S.owner)return;
@@ -2899,7 +2901,9 @@ function checkedNoticeCard(x,html,title,category,preview,showCount=false,rank=nu
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
     const parts=staffNoteParts(x.memo),subject=(parts.label.split(' · ')[1]||'').trim(),writer=x.key.startsWith('owner:')?'큰사범님':staffDisplay(x.name),count=who.length,check=mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count}${mine?' · 확인함':''}</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 전달사항 확인">✓ ${count} 확인</button>`;
     const html=`<article class="item" style="display:block;padding:12px 0"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" ${subject?'style="font-size:1.16rem;overflow-wrap:anywhere"':''}>${esc(subject||writer)}</b><div class="meta" style="text-align:right;flex-shrink:0">${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')} · ${esc(new Date(x.createdAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'}))}${subject?`<div>작성: ${esc(writer)}</div>`:''}</div></div>${parts.label?`<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${staffNoteLabelHtml(parts.label,!!subject)}</div>`:''}<div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(subject?cleanStaffNoteTail(parts.body):parts.body)}</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${canEditStaffNotice(x)?`<button type="button" class="btn ghost sm" data-nedit="${esc(x.id)}">수정</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(noticeReaderLabel(s,eligible))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`;
-    return checkedNoticeCard(x,html,subject||writer,parts.label.split(' · ')[0],subject?cleanStaffNoteTail(parts.body):parts.body);
+    const rank=staffNoticeRank(parts.label);
+    const preview=[rank.label,subject?cleanStaffNoteTail(parts.body):parts.body].filter(Boolean).join(' · ');
+    return checkedNoticeCard(x,html,subject||writer,parts.label.split(' · ')[0],preview,true,rank);
 };
 function ownerNoticesHtml(){
   const posts=(S.notices||[]).filter(isOwnerNotice).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
