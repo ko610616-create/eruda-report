@@ -1319,7 +1319,7 @@ function renderAdmin(){
   const opened=scope&&view.dataset.noticeScope===scope?new Map([...view.querySelectorAll('details[data-notice-card][open]')].map(d=>[d.dataset.noticeCard,d.dataset.noticeSeen])):new Map();
   view.innerHTML={notices:vNotices,staffNotices:vStaffNotices,students:vStudents,belt:vBelt,quick:vQuick,report:vReport,stories:vStories,help:vHelp,staff:vStaff,parents:vParents}[S.tab]();
   view.dataset.noticeScope=scope;
-  if(noticePage)for(const d of view.querySelectorAll('details[data-notice-card]'))if(opened.get(d.dataset.noticeCard)===d.dataset.noticeSeen)d.open=true;
+  if(noticePage)for(const d of view.querySelectorAll('details[data-notice-card]')){const previous=opened.get(d.dataset.noticeCard);if(previous===d.dataset.noticeSeen||previous==='0'&&d.dataset.noticeSeen==='1'){d.open=true;for(let parent=d.parentElement?.closest('details');parent;parent=parent.parentElement?.closest('details'))parent.open=true;}}
   if(noticePage&&noticeDeleteActive())refreshNoticeDeleteControls();
   parentBadge();if(S.tab==='parents')drawParents();
   $('#home').classList.toggle('hide',!(S.owner||S.canHome));$('#bell').classList.toggle('hide',!S.owner);$('#bell').classList.toggle('on',S.tab==='staff');noticeBadge();
@@ -2945,14 +2945,18 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   const reply=e.target.closest('[data-nreply]');if(reply){parentNoticeReplySheet(reply.dataset.nreply);return}
   const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
-  const b=e.target.closest('[data-nok],[data-ndel]');if(!b)return;
+  // Opening a single unread card is an acknowledgement by the current staff member.
+  // Do not acknowledge cards merely restored by rendering or during bulk deletion.
+  const summary=e.target.closest('details[data-notice-card] > summary');
+  if(summary&&['notices','staffNotices'].includes(S.tab)&&!noticeDeleteActive()&&!noticeDeleteBusy){const card=summary.parentElement;if(!card.open&&card.dataset.noticeSeen==='0'){const check=card.querySelector('[data-nok]');if(check&&!check.disabled)check.click();}return;}
+  const b=e.target.closest('[data-nok],[data-ndel]');if(!b||b.disabled)return;
   const id=b.dataset.nok||b.dataset.ndel,n=(S.notices||[]).find(x=>x.id===id);if(!n||b.dataset.ndel&&!(masterAllowed()||canDeleteParentNotice(n))||b.dataset.nok&&seenNotice(n))return;
   const ref=F.doc(db,'notices',id);
   if(noticeDeleteBusy)return;
   if(b.dataset.ndel&&!confirm('이 알림을 삭제할까요? 학부모와 다른 지도진 화면에서도 사라지고 답장도 함께 삭제됩니다. 이미 전달된 푸시는 회수할 수 없어요.'))return;
   b.disabled=true;
-  try{if(b.dataset.nok){const name=staffDisplay(S.myName||'지도진');await F.updateDoc(ref,{['checkedBy.'+myId()]:name});
-      const n=(S.notices||[]).find(x=>x.id===id);if(n)n.checkedBy={...n.checkedBy,[myId()]:name}}
+  try{if(b.dataset.nok){const actor=myId(),name=staffDisplay(S.myName||'지도진');await F.updateDoc(ref,{['checkedBy.'+actor]:name});
+      if(myId()!==actor||auth.currentUser?.uid!==actor)return;const n=(S.notices||[]).find(x=>x.id===id);if(n)n.checkedBy={...n.checkedBy,[actor]:name}}
     else{const actor=myId();await F.runTransaction(db,async tx=>{if(myId()!==actor||auth.currentUser?.uid!==actor||!(masterAllowed()||canDeleteParentNotice(n)))throw Error('삭제 권한을 확인해 주세요.');const snap=await tx.get(ref);if(!snap.exists())return;const d=snap.data();if(d.key!==n.key||d.createdAt!==n.createdAt||d.memo!==n.memo||d.date!==n.date||d.type!==n.type)throw Error('알림이 변경되었어요. 새로고침해 주세요.');tx.delete(ref)});if(myId()!==actor)return;S.notices=(S.notices||[]).filter(x=>x.id!==id);toast('알림을 삭제했어요')}renderAdmin()}
   catch(err){console.error(err);b.disabled=false;toast('처리하지 못했어요'+why(err))}});
 
