@@ -410,9 +410,9 @@ header{gap:6px;padding-left:12px;padding-right:12px}
 #bell .badge{top:-7px;left:auto;right:-5px}
 .push-body,.toast{white-space:pre-wrap;overflow-wrap:anywhere}
 /* User-selected light mode. Existing dark appearance remains the default. */
-.theme-toggle{min-width:34px;min-height:34px;padding:6px 8px;display:grid;place-items:center;font-size:1rem;line-height:1;cursor:pointer}
+.theme-toggle{min-height:36px;padding:7px 10px;display:inline-flex;align-items:center;justify-content:center;font-size:.76rem;line-height:1.2;font-weight:800;white-space:nowrap;cursor:pointer;background:var(--pri-soft);border:1px solid currentColor}
 #gateTheme{display:none}
-body:has(.gate) #gateTheme{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:12;display:grid;place-items:center;min-width:42px;min-height:42px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+body:has(.gate) #gateTheme{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:12;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;min-height:42px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:.8rem;font-weight:800;white-space:nowrap;cursor:pointer}
 :root[data-theme="light"]{color-scheme:light;--bg:#f8f4f0;--card:#fff;--ink:#2a2827;--muted:#6f6663;--line:#e5dcd7;--pri:#a01e2c;--pri-deep:#861725;--pri-soft:#f7e3e3;--rose:#a8757e;--ok:#176e40;--ok-soft:#e3f6ea;--warn:#946000;--warn-soft:#fff3dc;--bad:#b42332;--bad-soft:#fde8e8;--gold:linear-gradient(100deg,#875415,#a36a22,#795017)}
 :root[data-theme="light"] body{background:radial-gradient(900px 420px at 50% -120px,#fff 0%,var(--bg) 70%) no-repeat var(--bg);background-attachment:fixed}
 :root[data-theme="light"] header,:root[data-theme="light"] nav{background:#fffef9ed;border-color:var(--line)}
@@ -455,7 +455,7 @@ body:has(.gate) #gateTheme{position:fixed;right:12px;top:calc(12px + env(safe-ar
 :root[data-theme="light"] .nums div+div{border-color:var(--line)}
 :root[data-theme="light"] .schools b{background:#fff;box-shadow:none;border-color:var(--line)}
 :root[data-theme="light"] .door .card{box-shadow:0 12px 32px -24px #52332855}
-@media(max-width:420px){header .theme-toggle{min-width:30px;min-height:32px;padding:4px 6px}header{gap:4px;padding-inline:8px}header button:not(.theme-toggle){padding-inline:6px}}
+@media(max-width:420px){header{gap:5px;padding-inline:8px;flex-wrap:wrap}header h1{flex:1 0 100%;min-width:0}header .theme-toggle{min-height:34px;padding:6px 9px;font-size:.75rem}header button:not(.theme-toggle){padding-inline:7px}}
 </style>
 <script>
 // 보안 연결(https)에서만 로그인이 동작함
@@ -466,14 +466,14 @@ const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace
 </script>
 </head>
 <body>
-<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="지도진 관리">지도진</button><button id="home" class="hide">첫 화면</button><button id="pushOpt" class="hide" type="button">🔔 푸시 설정</button><button id="themeToggle" class="theme-toggle" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀</button><button id="logout" class="hide">로그아웃</button></header><button id="gateTheme" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀</button><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
+<header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="지도진 관리">지도진</button><button id="home" class="hide">첫 화면</button><button id="pushOpt" class="hide" type="button">🔔 푸시 설정</button><button id="themeToggle" class="theme-toggle" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀️ 라이트모드</button><button id="logout" class="hide">로그아웃</button></header><button id="gateTheme" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀️ 라이트모드</button><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
 <main id="view"><div class="empty">불러오는 중…</div></main>
 <nav id="nav" class="hide"></nav>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
  const root=document.documentElement,buttons=[document.getElementById('themeToggle'),document.getElementById('gateTheme')];
- function apply(theme,save){root.dataset.theme=theme;const light=theme==='light';document.querySelector('meta[name="theme-color"]').content=light?'#f8f4f0':'#0a0609';buttons.forEach(b=>{b.textContent=light?'☾':'☀';b.title=light?'다크모드로 변경':'라이트모드로 변경';b.setAttribute('aria-label',b.title)});if(save)try{localStorage.setItem('erudaTheme',theme)}catch(e){}}
+ function apply(theme,save){root.dataset.theme=theme;const light=theme==='light';document.querySelector('meta[name="theme-color"]').content=light?'#f8f4f0':'#0a0609';buttons.forEach(b=>{b.textContent=light?'🌙 다크모드':'☀️ 라이트모드';b.title=light?'다크모드로 변경':'라이트모드로 변경';b.setAttribute('aria-label',b.title)});if(save)try{localStorage.setItem('erudaTheme',theme)}catch(e){}}
  buttons.forEach(b=>b.addEventListener('click',()=>apply(root.dataset.theme==='light'?'dark':'light',true)));apply(root.dataset.theme==='light'?'light':'dark',false);
 })();
 </script>
