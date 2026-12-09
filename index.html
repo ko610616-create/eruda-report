@@ -2013,6 +2013,18 @@ function reportData(student,updatedAt){
     records:records.map(({id,sid,...record})=>record),feedback:feedback(student,records),updatedAt};
 }
 
+// A story is a new document with a unique ID. Do not require a read of a
+// nonexistent document before creating it; older production rules may deny that read.
+// Retain the old supported payload when optional reaction metadata is not permitted.
+async function writeSharedStory(story){
+  const ref=F.doc(db,'stories',story.id);
+  const modern={...story,likeCount:0,expiresAt:F.Timestamp.fromMillis(Date.parse(story.createdAt)+CLASS_STORY_LIFETIME)};
+  try{await F.setDoc(ref,modern);return modern}
+  catch(e){
+    if(e?.code!=='permission-denied')throw e;
+    await F.setDoc(ref,story);return story;
+  }
+}
 function reportPhotoSheet(target,audience=''){
   const group=Array.isArray(target);
   let remaining=group?target:S.students.filter(s=>s.id===target&&phonesOf(s).length);
@@ -2040,6 +2052,7 @@ function reportPhotoSheet(target,audience=''){
   const retry=bg.querySelector('[data-retry-photo]');
   let uploading=false;
   let story;
+  let groupWrite;
   let lastError;
   bg.addEventListener('click',event=>{if(uploading&&event.target===bg)event.stopImmediatePropagation()},true);
   async function upload(file){
@@ -2051,14 +2064,22 @@ function reportPhotoSheet(target,audience=''){
     try{
       if(file){
         story=undefined;
+        groupWrite=undefined;
         story={id:uid(),photo:await compressReportPhoto(file,group),createdAt:new Date().toISOString(),audience,by:S.myName||''};
       }
       if(!story)throw new Error('선택된 사진이 없어요');
       status.textContent='2/2 서버에 사진 저장 중…';
       // Keep the same story ID on retry so an uncertain network response cannot create duplicates.
       if(group){
-        await limit(F.runTransaction(db,async tx=>{const ref=F.doc(db,'stories',story.id),old=await tx.get(ref);if(!old.exists())tx.set(ref,{...story,likeCount:0,expiresAt:F.Timestamp.fromMillis(Date.parse(story.createdAt)+CLASS_STORY_LIFETIME)});}));
-        adminStories.set(story.id,story);sharedStories.add(story.id);
+        // A timeout only stops the UI wait, not Firestore's pending write.
+        // Reuse that same promise on retry, never send a second write while pending.
+        if(!groupWrite){
+          const pending=writeSharedStory(story);
+          groupWrite=pending;
+          pending.catch(()=>{if(groupWrite===pending)groupWrite=undefined});
+        }
+        const saved=await limit(groupWrite,20000);
+        adminStories.set(story.id,saved);sharedStories.add(story.id);
         bg.remove();toast('학부모에게 이루다 스토리를 올렸어요');loadAdminStories();
         return;
       }
@@ -2086,7 +2107,7 @@ function reportPhotoSheet(target,audience=''){
       retry.classList.remove('hide');
     }catch(error){
       console.error(error);
-      status.textContent=story?'서버에 사진을 저장하지 못했어요'+why(error)+'. 다시 올리기를 눌러 주세요.':'사진을 준비하지 못했어요'+(error?.code==='timeout'?' (사진 변환 시간 초과)':why(error))+'. 다른 사진을 선택해 주세요.';
+      status.textContent=story?(group&&error?.code==='timeout'?'서버 응답 대기 중이에요. 다시 올리기를 누르면 기존 요청의 결과를 확인해요.':'서버에 사진을 저장하지 못했어요'+why(error)+'. 다시 올리기를 눌러 주세요.'):'사진을 준비하지 못했어요'+(error?.code==='timeout'?' (사진 변환 시간 초과)':why(error))+'. 다른 사진을 선택해 주세요.';
       if(story)retry.classList.remove('hide');
     }finally{
       uploading=false;
