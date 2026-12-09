@@ -2773,6 +2773,18 @@ function staffNoteRankHtml(subject,students){
   const rank=staffNoteRank(subject,students);
   return rank.label?'<span class="row" style="justify-content:flex-start;gap:6px">'+(rank.belt?beltSvg(rank.belt,38):'')+'<span>'+esc(rank.label)+'</span></span>':'';
 }
+// New notices use student ID; legacy notices require an exact unique name.
+function parentNoticeRank(n,students=S.students||[]){
+  if(n.sid){
+    const found=students.filter(s=>s.id===n.sid);
+    if(found.length!==1)return {label:'원생 미확인',belt:''};
+    return staffNoteRank(found[0].name,[found[0]]);
+  }
+  return staffNoteRank(String(n.name||'').replace(/^\[테스트\]\s*/,''),students);
+}
+function parentNoticeRankHtml(rank){
+  return rank.label?'<span class="row" style="gap:4px;flex-wrap:wrap">'+(rank.belt?beltSvg(rank.belt,36):'')+'<b>'+esc(rank.label)+'</b></span>':'';
+}
 function staffNoteParts(memo){const m=String(memo||'').match(/^\[([^\]\n]{1,110})\]\s*([\s\S]*)$/);return m?{label:m[1],body:m[2]}:{label:'',body:String(memo||'')}}
 function staffNoteLabelHtml(label,subjectInTitle=false){
   const fields=label.split(' · '),subject=fields[1]||'';
@@ -2879,9 +2891,9 @@ function noticePeopleSheet(id){
 function resetNoticeDelete(){}
 function noticeDeleteActive(){return false}
 function noticeDeleteToolbar(){return ''}
-function checkedNoticeCard(x,html,title,category,preview,showCount=false){
+function checkedNoticeCard(x,html,title,category,preview,showCount=false,rank=null){
   const mine=seenNotice(x);
-  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${rank?.belt?beltSvg(rank.belt,28):''}${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span></div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
   return card;
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
@@ -2916,7 +2928,7 @@ function searchAllNoticeSheet(){
   async function search(){const term=input.value.trim().replace(/\s+/g,'').toLowerCase();if(!term||busy||!current())return;busy=true;button.disabled=true;out.textContent='서버에서 전체 알림을 확인 중…';
     try{const snap=await limit(F.getDocsFromServer(F.collection(db,'notices')),15000);if(!current())return;
       const rows=noticeRowsFromSnapshot(snap),matches=rows.filter(n=>[n.name,n.memo,n.type].map(x=>String(x||'')).join(' ').replace(/\s+/g,'').toLowerCase().includes(term)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
-      out.innerHTML='<div class="meta">서버 조회 '+rows.length+'건 · 검색 결과 '+matches.length+'건</div>'+(matches.length?matches.map(n=>'<div class="card" style="margin-top:8px"><b>'+esc(isOwnerNotice(n)?(staffNoteParts(n.memo).label||n.name||'지도진 전달사항'):(n.name||'')+' · '+(n.type||''))+'</b><div class="meta">일정: '+esc(n.date||'미등록')+' · 접수: '+esc(noticeTime(n.createdAt))+'</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo||'')+'</div><div class="meta">'+(isOwnerNotice(n)?'지도진 전달사항':'학부모 알림')+' · '+(seenNotice(n)?'내가 확인함':'미확인')+'</div></div>').join(''):'<div class="note">현재 서버에 일치하는 알림이 없습니다. 검색어를 바꾸거나 원본 기록을 확인해 주세요.</div>');
+      out.innerHTML='<div class="meta">서버 조회 '+rows.length+'건 · 검색 결과 '+matches.length+'건</div>'+(matches.length?matches.map(n=>'<div class="card" style="margin-top:8px"><b>'+esc(isOwnerNotice(n)?(staffNoteParts(n.memo).label||n.name||'지도진 전달사항'):(n.name||'')+' · '+(n.type||''))+'</b>'+(!isOwnerNotice(n)?parentNoticeRankHtml(parentNoticeRank(n)):'')+'<div class="meta">일정: '+esc(n.date||'미등록')+' · 접수: '+esc(noticeTime(n.createdAt))+'</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo||'')+'</div><div class="meta">'+(isOwnerNotice(n)?'지도진 전달사항':'학부모 알림')+' · '+(seenNotice(n)?'내가 확인함':'미확인')+'</div></div>').join(''):'<div class="note">현재 서버에 일치하는 알림이 없습니다. 검색어를 바꾸거나 원본 기록을 확인해 주세요.</div>');
     }catch(e){if(current())out.textContent='서버 조회에 실패했습니다. '+why(e)}finally{busy=false;button.disabled=false}
   }
   button.onclick=search;input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search()}});
@@ -2929,10 +2941,11 @@ function vNotices(){ // 학부모 예정 일정은 확인 여부와 무관하게
   const isActive=n=>isToday(n)||n.date>today;
   const now=all.filter(isActive).sort(sort),past=all.filter(n=>!isActive(n)&&n.date<today).sort((a,b)=>sort(b,a));
   const row=(x,showDate)=>{
+    const rank=parentNoticeRank(x);
     const {who,eligible,yes,no}=noticeReaders(x),mine=seenNotice(x),count=who.length;
     const check=mine?`<span class="tag A" style="padding:7px 12px;border-radius:20px">✓ ${count} · 확인함</span>`:`<button type="button" class="btn sm" style="border-radius:20px;background:#2386e8;color:white;border:0" data-nok="${esc(x.id)}" aria-label="이 학부모 알림 확인">✓ ${count} 확인</button>`;
-    const html=`<article class="item" style="display:block;padding:12px 0"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" style="font-size:1.16rem;overflow-wrap:anywhere">${esc(x.name)} <span class="tag ${mine?'A':'B'}">${esc(x.type)}</span></b></div><div class="meta">접수: ${esc(noticeTime(x.createdAt))} · 일정: ${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')}</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(x.memo||'')}</div>${noticeReplyHtml(x)}<div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${canReplyNotice(x)?`<button type="button" class="btn ghost sm" data-nreply="${esc(x.id)}">💬 답장</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(noticeReaderLabel(s,eligible))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`;
-    return checkedNoticeCard(x,html,x.name,x.type,['접수 '+noticeTime(x.createdAt),showDate&&validNoticeDate(x.date)?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '),true);
+    const html=`<article class="item" style="display:block;padding:12px 0"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" style="font-size:1.16rem;overflow-wrap:anywhere">${esc(x.name)} <span class="tag ${mine?'A':'B'}">${esc(x.type)}</span></b></div><div class="row" style="margin:6px 0;justify-content:flex-start">${parentNoticeRankHtml(rank)}</div><div class="meta">접수: ${esc(noticeTime(x.createdAt))} · 일정: ${esc(validNoticeDate(x.date)?dayLabel(x.date):'날짜 미등록')}</div><div class="fb" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;border-radius:14px">${esc(x.memo||'')}</div>${noticeReplyHtml(x)}<div class="row" style="margin-top:8px;flex-wrap:wrap">${check}<button type="button" class="btn ghost sm" style="border-radius:20px" data-npeople="${esc(x.id)}">👥 확인 명단 ${count}</button>${canReplyNotice(x)?`<button type="button" class="btn ghost sm" data-nreply="${esc(x.id)}">💬 답장</button>`:''}</div>${S.owner?`<div class="meta">확인 ${yes.length}/${eligible.length}명${no.length?' · 미확인: '+no.map(s=>esc(noticeReaderLabel(s,eligible))).join(', '):' · 모두 확인 완료'}</div>`:''}</article>`;
+    return checkedNoticeCard(x,html,x.name,x.type,[rank.label,'접수 '+noticeTime(x.createdAt),showDate&&validNoticeDate(x.date)?dayLabel(x.date):'',x.memo||''].filter(Boolean).join(' · '),true,rank);
   };
   const staffToday=(S.notices||[]).filter(n=>isOwnerNotice(n)&&(isToday(n)||validNoticeDate(n.date)&&n.date>today));
   const staffPast=(S.notices||[]).filter(n=>isOwnerNotice(n)&&!staffToday.includes(n));
