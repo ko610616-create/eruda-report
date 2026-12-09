@@ -2932,10 +2932,7 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   const reply=e.target.closest('[data-nreply]');if(reply){parentNoticeReplySheet(reply.dataset.nreply);return}
   const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
-  // Opening a single unread card is an acknowledgement by the current staff member.
-  // Do not acknowledge cards merely restored by rendering or during bulk deletion.
-  const summary=e.target.closest('details[data-notice-card] > summary');
-  if(summary&&['notices','staffNotices'].includes(S.tab)){const card=summary.parentElement;if(!card.open&&card.dataset.noticeSeen==='0'){const check=card.querySelector('[data-nok]');if(check&&!check.disabled)check.click();}return;}
+  // Opening a card only expands its contents; acknowledgement requires an explicit confirmation button.
   const b=e.target.closest('[data-nok]');if(!b||b.disabled)return;
   const id=b.dataset.nok,n=(S.notices||[]).find(x=>x.id===id);if(!n||seenNotice(n))return;
   const ref=F.doc(db,'notices',id);b.disabled=true;
