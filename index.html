@@ -766,9 +766,30 @@ function reportPushMonth(r){
   const months=(r.records||[]).map(x=>String(x.date||'').slice(0,7)).filter(x=>/^\d{4}-(0[1-9]|1[0-2])$/.test(x)).sort();
   return months.at(-1)||String(r.updatedAt||'').slice(0,7);
 }
+// Dismiss only growth-report notifications when the actual report is visible.
+let reportNotificationCleanup=null;
+async function dismissReportNotification(uid){
+  const current=()=>S.user?.uid===uid&&auth.currentUser?.uid===uid&&isParent()&&!document.hidden&&document.querySelector('[data-parent-tab="report"]')?.classList.contains('on');
+  if(!current()||!navigator.serviceWorker?.getRegistration)return;
+  if(reportNotificationCleanup?.uid===uid)return;
+  const job={uid};reportNotificationCleanup=job;
+  try{
+    const reg=await navigator.serviceWorker.getRegistration(location.href);
+    if(!reg?.getNotifications||!current())return;
+    const notes=await reg.getNotifications({tag:'eruda-parent'});
+    if(!current())return;
+    for(const n of notes){if(n.tag==='eruda-parent')n.close()}
+    // Never clear the app badge while an unrelated notification remains.
+    if(navigator.clearAppBadge&&current()&&!(await reg.getNotifications()).length&&current())await navigator.clearAppBadge();
+  }catch(e){console.warn('report notification cleanup failed',e)}
+  finally{if(reportNotificationCleanup===job)reportNotificationCleanup=null}
+}
 function markReportPushRead(r){
-  if(!PUSH_ENABLED||!pushEligible()||!isParent()||document.hidden||!r?.updatedAt)return;
-  const uid=S.user.uid,month=reportPushMonth(r);
+  if(!S.user||auth.currentUser?.uid!==S.user.uid||!isParent()||document.hidden||!r?.updatedAt)return;
+  const uid=S.user.uid;
+  if(!PARENT_TEST&&!demoHash())void dismissReportNotification(uid);
+  if(!PUSH_ENABLED||!pushEligible())return;
+  const month=reportPushMonth(r);
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
   const key=uid+'|'+month;if(pushReadsDone.has(key)||pushReadsPending.has(key))return;
   pushReadsPending.add(key);
