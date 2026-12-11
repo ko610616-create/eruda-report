@@ -197,3 +197,28 @@ test('test runner pins a single registered UID/device/token and the production p
   await db.doc('guardians/'+parent).update({status:'revoked'});
   await assert.rejects(run('test1',[pin]));assert.equal(calls.length,2);
 });
+
+test('school announcements restrict publishing and read receipts to authorized accounts', async () => {
+  const path = 'schoolNotices/announcement';
+  const receipt = 'schoolNoticeReads/' + parent + '/items/announcement';
+  const editor = doc(client(owner), path);
+  const notice = {ownerUid:owner,title:'School notice',body:'Class schedule',pinUntil:'',
+    createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  await seedParent(parent);
+  await seedParent('invited', null, {sponsor:parent});
+  await seedParent('pending', null, {status:'pending'});
+  await assertSucceeds(setDoc(editor, notice));
+  await assertFails(write(parent, 'schoolNotices/unauthorized', notice));
+  for (const uid of [parent, 'invited']) await assertSucceeds(getDoc(doc(client(uid), path)));
+  for (const uid of [null, 'pending']) await assertFails(getDoc(doc(client(uid), path)));
+  const version = (await getDoc(editor)).data().updatedAt;
+  await assertFails(write('invited', receipt, {version,readAt:serverTimestamp()}));
+  await assertSucceeds(write(parent, receipt, {version,readAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(client(owner), receipt)));
+  await assertSucceeds(updateDoc(editor, {body:'Updated schedule',updatedAt:serverTimestamp()}));
+  await assertFails(write(parent, receipt, {version,readAt:serverTimestamp()}));
+  await db.doc('guardians/' + parent).update({status:'pending'});
+  for (const uid of [parent, 'invited']) await assertFails(getDoc(doc(client(uid), path)));
+  await assertSucceeds(deleteDoc(editor));
+});
+
