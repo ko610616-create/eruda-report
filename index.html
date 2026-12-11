@@ -506,6 +506,7 @@ const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 
 import {broadcastUI} from './broadcast-ui.mjs';
 import {STORY_BATCH_LIMIT,createStoryBatch,runStoryBatch} from './story-batch.mjs';
+import {makeDeleteJobs,runDeleteJobs} from './story-delete.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -1823,6 +1824,7 @@ async function compressReportPhoto(file,group=false){
 
 const storyRecipients=()=>sorted().filter(student=>phonesOf(student).length);
 const adminStories=new Map(),sharedStories=new Set();
+let storyLoadGeneration=0;
 const reportRefs=async s=>[...(await keysOf(s)).map(k=>F.doc(db,'reports',k)),F.doc(db,'kids',s.id)];
 // Only update existing reports and existing sibling entries. Never create a new report or family link here.
 const rankChanged=(a,b)=>JSON.stringify(reportRankFields(a))!==JSON.stringify(reportRankFields(b));
@@ -1877,79 +1879,99 @@ const byNewest=l=>[...l].sort((a,b)=>String(b.createdAt).localeCompare(String(a.
 async function loadAdminStories(){
   const panel=$('#adminStoryPosts');
   if(!panel)return;
-  try{for(const d of (await F.getDocs(F.collection(db,'stories'))).docs){const x={...d.data(),id:d.id};
-    if(Date.parse(x.createdAt)>Date.now()-CLASS_STORY_LIFETIME){
-      adminStories.set(x.id,x);sharedStories.add(x.id);
+  const generation=++storyLoadGeneration,account=S.user?.uid;
+  const current=()=>$('#adminStoryPosts')===panel&&generation===storyLoadGeneration&&isAdminPage()&&S.user?.uid===account&&auth.currentUser?.uid===account;
+  const previous=new Set([...panel.querySelectorAll('[data-story-select]:checked')].map(b=>b.dataset.storySelect));
+  const next=new Map(),shared=new Set();let sharedOK=false;
+  try{
+    const docs=(await F.getDocsFromServer(F.collection(db,'stories'))).docs;
+    if(!current())return;
+    sharedOK=true;
+    for(const d of docs){const x={...d.data(),id:d.id};
+      if(Date.parse(x.createdAt)>Date.now()-CLASS_STORY_LIFETIME){next.set(x.id,x);shared.add(x.id)}
+      else F.deleteDoc(F.doc(db,'stories',d.id)).catch(e=>console.error(e))
     }
-    else F.deleteDoc(F.doc(db,'stories',d.id)).catch(e=>console.error(e))}}catch(e){console.error(e)} // 지난 사진 정리
-  // 아래는 예전 방식(아이별 저장)으로 올린 사진: 24시간이 지나면 없어짐
+  }catch(e){console.error(e)}
+  // Legacy photos were stored in each child's report.
   const snapshots=await Promise.allSettled(storyRecipients().slice(0,4).map(async student=>{
     const [key]=await keysOf(student);
     return F.getDoc(F.doc(db,'reports',key));
   }));
-  if($('#adminStoryPosts')!==panel)return;
+  if(!current())return;
+  if(!sharedOK){panel.innerHTML='<div class="note">서버에서 사진 목록을 확인하지 못했어요. 삭제하지 않고 새로고침해 주세요.</div><button class="btn ghost full" data-story-refresh>새로고침</button>';panel.querySelector('[data-story-refresh]').onclick=loadAdminStories;return}
   for(const result of snapshots){
     if(result.status!=='fulfilled'||!result.value.exists())continue;
     for(const story of reportStories(result.value.data())){
-      if(story.audience&&story.id)adminStories.set(story.id,story);
+      if(story.audience&&story.id&&!next.has(story.id))next.set(story.id,story);
     }
   }
-  const stories=classStories([...adminStories.values()]);
-  panel.innerHTML=stories.map(story=>{
+  adminStories.clear();sharedStories.clear();next.forEach((v,k)=>adminStories.set(k,v));shared.forEach(id=>sharedStories.add(id));
+  const stories=classStories([...next.values()]);
+  if(!stories.length){panel.textContent='현재 올라온 이루다 스토리가 없어요.';return}
+  panel.innerHTML=`<div class="card" style="position:sticky;top:0;z-index:2;margin:0 0 12px"><div class="row" style="flex-wrap:wrap"><button class="btn ghost sm" data-story-all>전체 선택 (${stories.length}장)</button><button class="btn ghost sm" data-story-none>선택 해제</button><button class="btn danger grow" data-story-bulk disabled>선택 삭제 (0장)</button></div><div class="meta" data-story-count>삭제할 사진을 체크해 주세요.</div></div>`+stories.map(story=>{
     const time=new Date(story.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
     return `<article style="margin-top:14px">
+      <label class="keep" style="display:flex;align-items:center;gap:8px;padding:10px 0;font-weight:700"><input type="checkbox" data-story-select="${esc(story.id)}" ${previous.has(story.id)?'checked':''}> 삭제할 사진 선택</label>
       <img src="${story.photo}" alt="이루다 스토리 사진" loading="lazy" style="display:block;width:100%;max-height:540px;object-fit:contain;border-radius:10px;background:var(--bg)">
       <div class="row" style="margin-top:8px"><span class="grow">${esc(time)}${story.by?` · <b>${esc(byName(story.by))}</b> 올림`:''}</span>
         <a class="btn ghost sm" href="${story.photo}" download="eruda-story.jpg" style="text-decoration:none">다운로드</a>
         <button class="btn danger sm" data-delete-story="${esc(story.id)}">삭제</button>
       </div>
     </article>`;
-  }).join('')||(snapshots.length&&snapshots.every(result=>result.status==='rejected')?'스토리를 불러오지 못했어요.':'현재 올라온 이루다 스토리가 없어요.');
+  }).join('');
+  const boxes=[...panel.querySelectorAll('[data-story-select]')],bulk=panel.querySelector('[data-story-bulk]');
+  const ids=()=>boxes.filter(b=>b.checked).map(b=>b.dataset.storySelect);
+  function updateSelection(){const count=ids().length;bulk.disabled=!count;bulk.textContent='선택 삭제 ('+count+'장)';panel.querySelector('[data-story-count]').textContent='총 '+boxes.length+'장 중 '+count+'장 선택';}
+  boxes.forEach(b=>b.onchange=updateSelection);
+  panel.querySelector('[data-story-all]').onclick=()=>{boxes.forEach(b=>b.checked=true);updateSelection()};
+  panel.querySelector('[data-story-none]').onclick=()=>{boxes.forEach(b=>b.checked=false);updateSelection()};
+  bulk.onclick=()=>{if(current())deleteAdminStories(ids())};
+  updateSelection();
 }
 
-async function removeStory(student,id){
+async function removeStory(student,id,active=()=>true){
   for(const ref of await reportRefs(student)){
-  await F.runTransaction(db,async transaction=>{
-    const snapshot=await transaction.get(ref);
-    if(!snapshot.exists())return;
-    const stories=snapshot.data().stories;
-    if(!Array.isArray(stories))return;
-    const kept=stories.filter(story=>!(story?.id===id&&story.audience));
-    if(kept.length!==stories.length)transaction.update(ref,{stories:kept});
-  });
+    if(!active())throw Error('계정 또는 화면 변경');
+    await F.runTransaction(db,async transaction=>{
+      const snapshot=await transaction.get(ref);
+      if(!active())throw Error('계정 또는 화면 변경');
+      if(!snapshot.exists())return;
+      const stories=snapshot.data().stories;
+      if(!Array.isArray(stories))return;
+      const kept=stories.filter(story=>!(story?.id===id&&story.audience));
+      if(kept.length!==stories.length)transaction.update(ref,{stories:kept});
+    });
   }
 }
-
-function deleteAdminStory(id){
-  if(!adminStories.has(id))return;
-  const bg=sheet('<h3>이루다 스토리를 삭제할까요?</h3><div class="note">학부모 화면에서도 사진이 내려가요.</div><div class="note" role="status" data-status></div><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-cancel>닫기</button><button class="btn danger grow" data-confirm>삭제</button></div>');
-  const button=bg.querySelector('[data-confirm]');
-  const cancel=bg.querySelector('[data-cancel]');
-  const status=bg.querySelector('[data-status]');
-  let pending=sharedStories.has(id)?[null]:storyRecipients(); // null = 공용 사진 한 장
-  cancel.onclick=()=>bg.remove();
-  bg.addEventListener('click',event=>{if(button.disabled&&event.target===bg)event.stopImmediatePropagation()},true);
+function deleteAdminStory(id){deleteAdminStories([id])}
+function deleteAdminStories(ids){
+  const owner=S.user?.uid;
+  if(!owner||auth.currentUser?.uid!==owner||!isAdminPage()||!loaded||document.querySelector('[data-story-delete-modal]')||document.querySelector('[data-story-batch]'))return;
+  const selected=[...new Set(ids)].filter(id=>adminStories.has(id));
+  if(!selected.length)return;
+  const recipients=storyRecipients(),jobs=makeDeleteJobs(selected,id=>sharedStories.has(id),recipients);
+  if(jobs.some(j=>!j.tasks.length)){toast('사진 삭제 대상을 확인하지 못했어요. 새로고침해 주세요.');return}
+  const bg=sheet(`<h3>선택한 스토리 ${selected.length}장을 삭제할까요?</h3><div class="note">선택한 사진만 학부모 화면에서도 내려갑니다. 삭제 후 복구할 수 없어요.</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:10px">${selected.slice(0,8).map(id=>'<img alt="삭제 대상 사진" src="'+esc(adminStories.get(id).photo)+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px">').join('')}</div>${selected.length>8?'<div class="meta">외 '+(selected.length-8)+'장</div>':''}<div class="note" role="status" data-status></div><progress data-delete-progress value="0" max="${selected.length}" style="width:100%" hidden></progress><div class="row" style="margin-top:12px"><button class="btn ghost grow" data-cancel>취소</button><button class="btn danger grow" data-confirm>${selected.length}장 삭제</button></div>`);
+  bg.dataset.storyDeleteModal='';
+  const button=bg.querySelector('[data-confirm]'),cancel=bg.querySelector('[data-cancel]'),status=bg.querySelector('[data-status]'),progress=bg.querySelector('[data-delete-progress]');
+  const active=()=>bg.isConnected&&isAdminPage()&&loaded&&S.user?.uid===owner&&auth.currentUser?.uid===owner;
+  let running=false,started=false;
+  const completed=()=>jobs.filter(j=>j.tasks.every(t=>t.done));
+  const refresh=()=>{const count=completed().length;progress.hidden=false;progress.value=count;status.textContent=count+' / '+selected.length+'장 삭제 완료';};
+  cancel.onclick=()=>{if(!running){if(started)void loadAdminStories();bg.remove()}};
+  bg.addEventListener('click',e=>{if(e.target===bg){e.stopImmediatePropagation();if(!running)cancel.click()}},true);
   button.onclick=async()=>{
-    if(!isAdminPage())return;
-    button.disabled=cancel.disabled=true;
-    status.textContent='삭제 중…';
-    const failed=[];
-    for(let offset=0;offset<pending.length;offset+=4){
-      const chunk=pending.slice(offset,offset+4);
-      const results=await Promise.allSettled(chunk.map(student=>student?removeStory(student,id):limit(F.deleteDoc(F.doc(db,'stories',id)))));
-      results.forEach((result,index)=>{if(result.status==='rejected')failed.push(chunk[index])});
-    }
-    pending=failed;
-    if(!pending.length){
-      adminStories.delete(id);
-      bg.remove();
-      loadAdminStories();
-      toast('이루다 스토리를 삭제했어요');
-      return;
-    }
-    status.textContent=`${pending.length}명 화면에서 삭제하지 못했어요. 다시 시도해 주세요.`;
-    button.textContent='다시 시도';
-    button.disabled=cancel.disabled=false;
+    if(running||!active())return;
+    started=running=true;button.disabled=cancel.disabled=true;refresh();
+    try{
+      const done=await runDeleteJobs(jobs,{active,remove:(id,student)=>student?removeStory(student,id,active):F.deleteDoc(F.doc(db,'stories',id)),wait:p=>limit(p,20000),onChange:refresh});
+      if(!active())return;
+      done.forEach(id=>{adminStories.delete(id);sharedStories.delete(id)});
+      if(done.length===selected.length){bg.remove();toast('선택한 스토리 '+done.length+'장을 삭제했어요');void loadAdminStories();return}
+      status.textContent=done.length+' / '+selected.length+'장 삭제 완료 · 미완료 '+(selected.length-done.length)+'장. 다시 시도하면 미완료 사진만 처리해요.';
+      button.textContent='미완료 사진 다시 삭제';cancel.textContent='닫기';void loadAdminStories();
+    }catch(e){if(active())status.textContent='삭제 결과를 확인하지 못했어요. 다시 시도해 주세요.'}
+    finally{running=false;button.disabled=cancel.disabled=false}
   };
 }
 
