@@ -24,8 +24,8 @@ export function schoolInbox({F,db,uid,active,onChange,esc,toast}) {
     const current=()=>run===generation&&active();
     const fail=e=>{if(!current())return;error=e?.code==='permission-denied'?'공지함 접근 권한을 확인해 주세요.':'공지함 연결에 실패했어요.';onChange()};
     stops=[
-      F.onSnapshot(F.collection(db,'schoolNotices'),snap=>{if(!current())return;notices=snap.docs.map(d=>({...d.data(),id:d.id}));ready[0]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;onChange()},fail),
-      F.onSnapshot(F.collection(db,'schoolNoticeReads',uid,'items'),snap=>{if(!current())return;reads=new Map(snap.docs.map(d=>[d.id,d.data()]));ready[1]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;onChange()},fail)
+      F.onSnapshot(F.collection(db,'schoolNotices'),{includeMetadataChanges:true},snap=>{if(!current()||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;notices=snap.docs.map(d=>({...d.data(),id:d.id}));ready[0]=true;onChange()},fail),
+      F.onSnapshot(F.collection(db,'schoolNoticeReads',uid,'items'),{includeMetadataChanges:true},snap=>{if(!current()||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;reads=new Map(snap.docs.map(d=>[d.id,d.data()]));ready[1]=true;onChange()},fail)
     ];
   }
   const unread=()=>ready.every(Boolean)&&!error?notices.filter(n=>!hasRead(n,reads.get(n.id))).length:null;
