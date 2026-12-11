@@ -2889,18 +2889,67 @@ async function verifyNoticeWriter(uid){
 }
 // 답장은 원본 학부모 알림에 1회 추가한다. 운영 Firestore의 제한 규칙 확인 후 배포할 것.
 const canReplyNotice=n=>!!n&&typeof n.key==='string'&&!!n.key&&!n.key.includes(':')&&NOTICE_TYPES.includes(n.type)&&!hasNoticeReply(n)&&!noticeDeleteActive()&&canWriteNotice()&&(S.owner===true||staffDisplay(S.myName)==='상담실장님');
+function sameReplyNotice(a,b){const time=v=>typeof v?.toMillis==='function'?v.toMillis():v;return !!a&&!!b&&['key','sid','name','memo','type','date'].every(k=>a[k]===b[k])&&time(a.createdAt)===time(b.createdAt)}
 function parentNoticeReplySheet(id){
   const n=(S.notices||[]).find(x=>x.id===id);if(!canReplyNotice(n))return;const actor=myId();
   const bg=sheet('<h3>학부모 알림 답장</h3><div class="note">'+esc(n.name||'')+' · '+esc(n.type||'')+' · '+esc(n.date||'')+'</div><div class="note" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo||'')+'</div><label>답장 내용</label><textarea data-reply-body maxlength="500" style="min-height:140px" placeholder="학부모님께 전달할 내용을 작성해 주세요"></textarea><div class="meta" data-reply-count>0 / 500자</div><div class="note">보낸 학부모 계정의 답장 수신함에만 표시됩니다. 알림 한 건당 지도진 전체에서 답장 1회만 가능합니다. 다른 지도진이 먼저 발송하면 추가 답장은 차단됩니다. 발송 후 수정할 수 없어요.</div><div class="row"><button class="btn ghost grow" data-reply-close>취소</button><button class="btn grow" data-reply-send>답장 보내기</button></div><div class="note" role="status" data-reply-status></div>');
   const body=bg.querySelector('[data-reply-body]'),count=bg.querySelector('[data-reply-count]'),status=bg.querySelector('[data-reply-status]'),send=bg.querySelector('[data-reply-send]'),close=bg.querySelector('[data-reply-close]');let busy=false;
   body.oninput=()=>{count.textContent=body.value.length+' / 500자'};close.onclick=()=>{if(!busy)bg.remove()};bg.addEventListener('click',e=>{if(busy&&e.target===bg)e.stopImmediatePropagation()},true);
-  send.onclick=async()=>{const message=body.value.trim();if(busy||myId()!==actor)return;const currentNotice=(S.notices||[]).find(x=>x.id===id);if(!canReplyNotice(currentNotice)){status.textContent='이미 답장이 발송되었거나 알림이 변경되었어요.';send.disabled=true;return;}if(!message||message.length>500){status.textContent='답장을 1~500자로 입력해 주세요.';return}if(!confirm('이 학부모님께 답장을 보내시겠어요?'))return;
+  send.onclick=async()=>{
+    const message=body.value.trim(),current=()=>myId()===actor&&auth.currentUser?.uid===actor&&isAdminPage()&&loaded;
+    if(busy||!current())return;
+    const currentNotice=(S.notices||[]).find(x=>x.id===id);
+    if(hasNoticeReply(currentNotice)){status.textContent='이미 '+noticeReplyWriter(currentNotice)+'이 답장을 보냈어요. 추가 답장은 불가능합니다.';send.disabled=true;return}
+    if(!canReplyNotice(n)){status.textContent='답장 권한이 없거나 로그인 상태가 변경되었어요.';return}
+    if(!message||message.length>500){status.textContent='답장을 1~500자로 입력해 주세요.';return}
+    // Firestore validates the author identity and the one-reply rule at commit.
+    const writer=S.owner===true?'큰사범님':'상담실장님';
+    if(!confirm(writer+' 이름으로 이 학부모님께 답장을 보내시겠어요?'))return;
     busy=true;[body,send,close].forEach(el=>el.disabled=true);status.textContent='서버에 저장 중…';
-    try{const writer=await verifyNoticeWriter(actor);if(!writer||!['큰사범님','상담실장님'].includes(writer)||myId()!==actor||auth.currentUser?.uid!==actor)throw Error('답장 권한을 확인하지 못했어요.');
-      const ref=F.doc(db,'notices',id);await F.runTransaction(db,async tx=>{const snap=await tx.get(ref),d=snap.data();if(!snap.exists()||d.key!==n.key||d.createdAt!==n.createdAt||d.memo!==n.memo||d.type!==n.type||d.date!==n.date)throw Error('알림이 변경되었어요. 다시 열어 주세요.');if(Object.prototype.hasOwnProperty.call(d,'reply'))throw Error('이미 다른 지도진이 답장을 보냈어요.');if(myId()!==actor||auth.currentUser?.uid!==actor)throw Error('로그인 상태가 변경되었어요.');tx.update(ref,{reply:{text:message,byUid:actor,byName:writer,createdAt:F.serverTimestamp()}})});
-      if(myId()===actor&&auth.currentUser?.uid===actor){const saved=(S.notices||[]).find(x=>x.id===id);if(saved&&!hasNoticeReply(saved))saved.reply={text:message,byUid:actor,byName:writer,createdAt:new Date().toISOString()};toast(writer+' 답장 완료 · 추가 답장 불가');bg.remove();if(isAdminPage()){renderAdmin();void reloadNotices()}}
-    }catch(e){if(myId()===actor&&auth.currentUser?.uid===actor){status.textContent=String(e?.code||'').includes('permission-denied')?'답장 권한이 확인되지 않았어요. 작성 내용은 유지됩니다.':'저장하지 못했어요. '+(e?.message||why(e));try{const snap=await F.getDocFromServer(F.doc(db,'notices',id));if(myId()===actor&&snap.exists()&&hasNoticeReply(snap.data())){const saved=(S.notices||[]).find(x=>x.id===id);if(saved)saved.reply=snap.data().reply;status.textContent='이미 '+noticeReplyWriter(snap.data())+'이 답장을 보냈어요. 추가 답장은 불가능합니다.';if(isAdminPage())renderAdmin()}}catch(err){console.warn('reply readback',err?.code)}}}
-    finally{busy=false;body.disabled=close.disabled=false;send.disabled=!canReplyNotice((S.notices||[]).find(x=>x.id===id))}
+    const ref=F.doc(db,'notices',id);
+    let committed=false;
+    const slow=setTimeout(()=>{if(current()&&bg.isConnected)status.textContent='서버 응답을 기다리는 중이에요. 중복 발송하지 않도록 처리 결과를 확인하고 있습니다.'},12000);
+    try{
+      await F.runTransaction(db,async tx=>{
+        const snap=await tx.get(ref),d=snap.data();
+        if(!snap.exists()||!sameReplyNotice(d,n))throw Error('원본 알림이 변경되었어요. 닫은 뒤 다시 열어 주세요.');
+        if(hasNoticeReply(d))throw Error('이미 답장이 저장되어 있어요.');
+        if(!current()||!canWriteNotice()||(S.owner===true?'큰사범님':staffDisplay(S.myName))!==writer)throw Error('답장 권한 또는 로그인 상태가 변경되었어요.');
+        tx.update(ref,{reply:{text:message,byUid:actor,byName:writer,createdAt:F.serverTimestamp()}});
+      });
+      committed=true;
+    }catch(e){
+      if(current()){
+        const code=String(e?.code||'').replace(/^firestore\//,'');
+        status.textContent=code==='permission-denied'?'서버가 답장 저장을 거부했습니다 (permission-denied). 관리자 권한 및 Firebase 답장 규칙을 확인해 주세요.':code==='unavailable'?'서버 연결이 불안정해요 (unavailable). 입력 내용은 유지됩니다.':'답장 저장 실패: '+String(e?.message||why(e));
+        console.warn('reply transaction failed',code||e?.message);
+      }
+    }finally{clearTimeout(slow)}
+    if(!current())return;
+    // A lost acknowledgement can mean that a transaction already committed.
+    // Always use a fresh server read before allowing another attempt.
+    try{
+      const snap=await limit(F.getDocFromServer(ref),12000);
+      if(!current())return;
+      if(snap.exists()&&hasNoticeReply(snap.data())){
+        const d=snap.data(),saved=(S.notices||[]).find(x=>x.id===id);
+        if(saved)saved.reply=d.reply;
+        if(committed||(d.reply?.byUid===actor&&d.reply?.text===message)){
+          toast(writer+' 답장 완료 · 추가 답장 불가');bg.remove();
+        }else status.textContent='이미 '+noticeReplyWriter(d)+'이 답장을 보냈어요. 추가 답장은 불가능합니다.';
+        if(isAdminPage())renderAdmin();
+        send.disabled=true;return;
+      }
+      if(committed){status.textContent='서버 저장은 완료됐지만 답장 기록을 다시 찾지 못했어요. 중복 발송하지 말고 알림함을 새로고침해 주세요.';send.disabled=true;return}
+      send.disabled=!snap.exists()||!sameReplyNotice(snap.data(),n)||!canReplyNotice(n);
+    }catch(e){
+      if(current()){
+        if(committed){const saved=(S.notices||[]).find(x=>x.id===id);if(saved&&!hasNoticeReply(saved))saved.reply={text:message,byUid:actor,byName:writer,createdAt:null};toast('답장 저장 완료 · 서버 조회는 다시 확인해 주세요.');bg.remove();if(isAdminPage())renderAdmin()}
+        else status.textContent+=' · 저장 여부를 확인할 수 없어요. 닫고 알림함을 새로고침해 주세요.';
+        send.disabled=true;
+      }
+    }finally{busy=false;body.disabled=close.disabled=false}
+
   };
 }
 // Local, deterministic classification. No external AI API or new data access.
