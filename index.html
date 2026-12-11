@@ -404,6 +404,7 @@ body.at-door .door{display:block;min-height:100vh;min-height:100svh;border-radiu
 .installTop{position:sticky;top:64px;z-index:4;display:block;width:calc(100% - 28px);max-width:612px;margin:12px auto 0;padding:16px;border:0;border-radius:20px;font:inherit;font-weight:900;font-size:1.15rem;color:#2a1a04;background:linear-gradient(100deg,#f6d98a,#fff3c4,#f6d98a);box-shadow:0 8px 24px -8px #000,0 0 24px -8px #f6d98a;cursor:pointer}
 .pct{margin:2px 0 3px;font-size:.98rem}.pct b{color:#f6d98a}
 nav button{position:relative;min-width:0}
+.notice-latest{margin:10px 0 16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.parent-receipt{margin:8px 0;padding:12px;border-radius:10px;border:1px solid currentColor;overflow-wrap:anywhere}.parent-receipt.ok{background:var(--ok-soft);color:var(--ok)}.parent-receipt.wait{background:var(--warn-soft);color:var(--warn)}.parent-receipt b{display:block;font-size:1.03rem;font-weight:800;line-height:1.4}.parent-receipt .receipt-names{font-size:.94rem;font-weight:700;margin-top:4px}.parent-receipt .receipt-hint{font-size:.82rem;margin-top:4px;color:var(--ink)}.notice-live-state{font-size:.82rem;margin:6px 0 10px;color:var(--muted)}
 .badge{position:absolute;top:4px;left:calc(50% + 4px);min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#ff3b4d;color:#fff;font-size:.68rem;line-height:19px;text-shadow:none}
 header button{flex:none;white-space:nowrap}
 header h1{white-space:nowrap;overflow:hidden;font-size:.95rem;gap:7px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
@@ -507,6 +508,7 @@ const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 import {broadcastUI} from './broadcast-ui.mjs';
 import {STORY_BATCH_LIMIT,createStoryBatch,runStoryBatch} from './story-batch.mjs';
 import {makeDeleteJobs,runDeleteJobs} from './story-delete.mjs';
+import {parentNoticeStatus,newestParentNotices} from './parent-notice-status.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -990,6 +992,7 @@ A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.
 let stopParentReport;
 async function route(){
   if(inviting)return;
+  stopParentNoticeHistory();
   stopParentReport?.();
   stopParentReport=undefined;
   document.querySelector('#installTop')?.remove();
@@ -1124,6 +1127,7 @@ function parentReport(demo=null){
     clearTimeout(expiryTimer);
     if(replyTarget&&state==='ok'&&pages().length){active='notice';viewReplyPending=true;}
     if(!demo&&(active!=='stories'||state!=='ok'))stopStories();
+    if(active!=='notice'||state==='blocked'||state==='wait')stopParentNoticeHistory();
     nav.querySelectorAll('[data-parent-tab]').forEach(button=>{
       const selected=button.dataset.parentTab===active;
       button.classList.toggle('on',selected);
@@ -1131,6 +1135,7 @@ function parentReport(demo=null){
     });
     const view=$('#view');
     if(active==='family'||active==='notice'){ // 가족 관리·알리기는 아래 창이 아니라 화면 전체로
+      if(active==='notice'&&(state==='blocked'||state==='wait')){view.dataset.p='';view.innerHTML='<div class="card empty">도장 승인 뒤에 알림을 이용할 수 있어요.</div>';return}
       if(view.dataset.p===active)return; // 입력 중에 다시 그리지 않음
       view.dataset.p=active;
       if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true,demo);return}
@@ -2690,6 +2695,7 @@ function noticeSheet(name,sid,asPage,demo=null,target=null){
    <div class="note">급한 일(당일 차량 등)은 도장(<a class="tel" href="tel:0317515812">${esc(DOJO.tel)}</a>)으로 전화해 주세요.</div>
    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-x>취소</button><button class="btn grow" id="ntSend">보내기</button></div>
    ${asPage?'<div id="ntMine" style="margin-top:18px"></div>':''}`);
+  if(asPage){bg.querySelector('h3').insertAdjacentHTML('afterend','<section class="notice-latest" data-parent-latest aria-live="polite"><div class="meta">최근 보낸 알림 확인 중…</div></section>');}
   if(demo){bg.querySelector('#ntSend').textContent='테스트 알림 보내기';bg.querySelector('#ntMemo').insertAdjacentHTML('afterend','<div class="note">[테스트] 표시와 함께 실제 관리자 알림함에 전달됩니다.</div>')}
   if(asPage)myNotices(key,bg.querySelector('#ntMine'),target?'replies':'sent',20,target?.id||'');
   let type=NOTICE_TYPES[0];
@@ -2705,9 +2711,9 @@ function noticeSheet(name,sid,asPage,demo=null,target=null){
     try{const batch=F.writeBatch(db);
       days.forEach(d=>batch.set(F.doc(db,'notices',uid()),{key,...(demo?(demo.realSid?{sid:demo.realSid}:{}):(sid?{sid}:{})),name:String(demo?'[테스트] '+name:name||'').slice(0,20),type,date:d,memo,createdAt:now,checked:false}));
       await limit(batch.commit(),15000);
-      if(asPage&&bg.isConnected){bg.querySelector('#ntMemo').value='';e.target.disabled=false;await myNotices(key,bg.querySelector('#ntMine'))}
+      if(asPage&&bg.isConnected){bg.querySelector('#ntMemo').value='';e.target.disabled=false;await myNotices(key,bg.querySelector('#ntMine'));bg.querySelector('[data-parent-latest]')?.scrollIntoView({block:'center',behavior:'smooth'})}
       else bg.remove();
-      toast(demo?'테스트 알림을 관리자에게 보냈어요':'사범님께 보냈어요')}
+      toast(demo?'테스트 알림을 관리자에게 보냈어요':'도장에 접수됐어요. 지도진 확인 여부는 알리기에서 확인할 수 있어요.')}
     catch(err){console.error(err);e.target.disabled=false;toast('보내지 못했어요. 도장으로 전화해 주세요'+why(err))}}}
 function noticeTime(value){
   const d=value?.toDate?.()||new Date(value||'');
@@ -2717,21 +2723,66 @@ function noticeTime(value){
 function validNoticeReply(n){const r=n?.reply;return r&&typeof r.text==='string'&&r.text.trim()&&typeof r.byName==='string'?r:null}
 function noticeReplyHtml(n){const r=validNoticeReply(n);if(!r)return '';return '<div class="note" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"><b>💬 '+esc(r.byName)+' 답장</b><div class="meta">'+esc(noticeTime(r.createdAt))+'</div><div>'+esc(r.text)+'</div></div>'}
 const parentNoticeOwnKey=(key,account,email)=>typeof key==='string'&&!!key&&!key.includes(':')&&(key===account||email===key+'@'+PARENT_DOMAIN);
+let parentNoticeHistoryStop=null;
+function stopParentNoticeHistory(){const stop=parentNoticeHistoryStop;parentNoticeHistoryStop=null;if(stop)stop()}
+function parentReceiptName(name){name=name==='관장님'?'큰사범님':staffDisplay(name);return /사범|관장|실장/.test(name)?name:name+' 사범님'}
+function parentReceiptHtml(n){
+  const state=parentNoticeStatus(n,parentReceiptName);
+  return '<div class="parent-receipt '+(state.confirmed?'ok':'wait')+'"><b>'+(state.confirmed?'✓ 지도진 확인 완료':'● 도장 접수 완료 · 지도진 확인 대기')+'</b>'+
+    (state.confirmed?'<div class="receipt-names">'+esc(state.names.join(' · '))+' 확인</div>':'<div class="receipt-hint">지도진이 확인 버튼을 누르면 확인 완료로 바뀝니다.</div>')+'</div>';
+}
 async function myNotices(key,box,mode='sent',visible=20,targetId=''){
   if(!box?.isConnected)return;const account=S.user?.uid;if(!account||auth.currentUser?.uid!==account)return;
-  const seq=(box._noticeSeq||0)+1;box._noticeSeq=seq;const current=()=>box.isConnected&&box._noticeSeq===seq&&S.user?.uid===account&&auth.currentUser?.uid===account;
+  stopParentNoticeHistory();
+  let live=true,unsubscribe=()=>{},deleting=false,serverRows=null,focused=false;
+  const current=()=>live&&box.isConnected&&S.user?.uid===account&&auth.currentUser?.uid===account;
+  const stop=()=>{live=false;unsubscribe()};parentNoticeHistoryStop=stop;
+  const latest=box.closest('.sheet-page')?.querySelector('[data-parent-latest]');
   const tabs=(count)=>'<div class="row" style="margin-bottom:10px"><button type="button" class="btn '+(mode==='sent'?'':'ghost')+' grow" data-notice-mode="sent">보낸 알림</button><button type="button" class="btn '+(mode==='replies'?'':'ghost')+' grow" data-notice-mode="replies">답장 수신함'+(Number.isInteger(count)?' ('+count+')':'')+'</button></div>';
-  const bind=()=>{box.querySelectorAll('[data-notice-mode]').forEach(b=>b.onclick=()=>myNotices(key,box,b.dataset.noticeMode));const reload=box.querySelector('[data-reload-notices]');if(reload)reload.onclick=()=>myNotices(key,box,mode,visible);const more=box.querySelector('[data-more-notices]');if(more)more.onclick=()=>myNotices(key,box,mode,visible+20)};
-  const heading=mode==='replies'?'답장 수신함':'보낸 알림';box.innerHTML=tabs()+'<h3>'+heading+'</h3><div class="note">불러오는 중…</div>';bind();
-  try{const l=(await limit(F.getDocsFromServer(F.query(F.collection(db,'notices'),F.where('key','==',key))),15000)).docs.map(d=>({...d.data(),id:d.id}));
-    if(!current())return;const replies=l.filter(validNoticeReply).sort((a,b)=>{const time=x=>{const t=x.reply.createdAt;return +(t?.toDate?.()||new Date(t||0))||0};return time(b)-time(a)});
-    const sorted=mode==='replies'?replies:l.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));const target=targetId&&sorted.find(n=>n.id===targetId);const list=target&&!sorted.slice(0,visible).includes(target)?[target,...sorted.filter(n=>n.id!==targetId).slice(0,visible-1)]:sorted.slice(0,visible),canDelete=mode==='sent'&&parentNoticeOwnKey(key,account,S.user?.email);
-    const who=n=>{n=n==='관장님'?'큰사범님':staffDisplay(n);return /사범|관장|실장/.test(n)?n:n+' 사범님'};
-    box.innerHTML=tabs(replies.length)+'<div class="row"><h3 class="grow">'+heading+' ('+sorted.length+'건)</h3><button type="button" class="btn ghost sm" data-reload-notices>새로고침</button></div>'+
-    (list.length?list.map(n=>{const names=[...new Set(Object.values(n.checkedBy||{}).filter(Boolean).map(who))];return '<div class="fitrow" data-parent-notice-id="'+esc(n.id)+'" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+'<div class="meta">'+(names.length?'✓ '+esc(names.join(', '))+'이 확인했어요':'아직 확인 전이에요')+'</div>'+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'">삭제</button></div>':'')+'</div>'}).join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');bind();if(targetId){const el=[...box.querySelectorAll('[data-parent-notice-id]')].find(x=>x.dataset.parentNoticeId===targetId);if(el)focusPushCard(el);else toast('해당 답장이 없거나 삭제되었어요.')}
-    let deleting=false;box.querySelectorAll('[data-parent-notice-delete]').forEach(b=>b.onclick=async()=>{const n=list.find(x=>x.id===b.dataset.parentNoticeDelete);if(deleting||!current()||!canDelete||!n||n.key!==key)return;if(!confirm('보낸 알림을 삭제할까요?\n이미 지도진이 확인했거나 답장한 경우에도 도장 알림함과 답장 내역에서 함께 사라집니다. 이미 전달된 푸시나 확인한 내용은 회수할 수 없습니다.'))return;if(!current())return;deleting=true;b.disabled=true;try{await F.runTransaction(db,async tx=>{if(!current()||!parentNoticeOwnKey(key,account,S.user?.email))throw Error('로그인 상태가 변경되었어요.');const ref=F.doc(db,'notices',n.id),snap=await tx.get(ref);if(!snap.exists())return;const d=snap.data();if(d.key!==key||!NOTICE_TYPES.includes(d.type)||d.createdAt!==n.createdAt||d.date!==n.date||d.memo!==n.memo)throw Error('알림이 변경되었어요. 새로고침 후 다시 시도해 주세요.');tx.delete(ref)});if(current()){toast('보낸 알림을 삭제했어요');await myNotices(key,box,mode,visible)}}catch(e){if(current())toast('삭제하지 못했어요. '+why(e))}finally{deleting=false;if(current())b.disabled=false}});
-  }catch(e){console.warn('알림 조회 실패',e?.code);if(current()){box.innerHTML=tabs()+'<h3>'+heading+'</h3><div class="note">알림 내역을 불러오지 못했어요. '+esc(why(e))+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';bind()}}
+  const bind=()=>{box.querySelectorAll('[data-notice-mode]').forEach(b=>b.onclick=()=>myNotices(key,box,b.dataset.noticeMode));const reload=box.querySelector('[data-reload-notices]');if(reload)reload.onclick=()=>myNotices(key,box,mode,visible,targetId);const more=box.querySelector('[data-more-notices]');if(more)more.onclick=()=>myNotices(key,box,mode,visible+20)};
+  const heading=mode==='replies'?'답장 수신함':'보낸 알림';
+  function loading(message='서버에서 확인 중이에요…'){
+    box.innerHTML=tabs()+'<h3>'+heading+'</h3><div class="note">'+esc(message)+'</div><button type="button" class="btn ghost full" data-reload-notices>다시 불러오기</button>';bind();
+    if(latest)latest.innerHTML='<b>최근 보낸 알림</b><div class="meta">'+esc(message)+'</div>';
+  }
+  function draw(l,fresh=true){
+    if(!current())return;
+    const sent=newestParentNotices(l);
+    const replies=sent.filter(validNoticeReply).sort((a,b)=>{const time=x=>{const t=x.reply.createdAt;return +(t?.toDate?.()||new Date(t||0))||0};return time(b)-time(a)});
+    const sorted=mode==='replies'?replies:sent,target=targetId&&sorted.find(n=>n.id===targetId);
+    const list=target&&!sorted.slice(0,visible).includes(target)?[target,...sorted.filter(n=>n.id!==targetId).slice(0,visible-1)]:sorted.slice(0,visible);
+    const canDelete=mode==='sent'&&parentNoticeOwnKey(key,account,S.user?.email);
+    const sync=fresh?'● 실시간 확인 상태 · 서버 연결':'마지막 서버 확인 기록 · 연결이 끊겨 최신 상태가 아닐 수 있어요.';
+    if(latest){
+      const n=sent[0];
+      latest.innerHTML='<b>최근 보낸 알림 확인 상태</b><div class="notice-live-state">'+esc(sync)+'</div>'+
+        (n?'<div class="meta">'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</div>'+parentReceiptHtml(n)+'<button type="button" class="btn ghost full" data-latest-history>보낸 알림 전체 보기</button>':'<div class="note">아직 보낸 알림이 없어요.</div>');
+      const jump=latest.querySelector('[data-latest-history]');if(jump)jump.onclick=()=>{if(mode!=='sent')void myNotices(key,box,'sent');box.scrollIntoView({block:'start',behavior:'smooth'})};
+    }
+    box.innerHTML=tabs(replies.length)+'<div class="row"><h3 class="grow">'+heading+' ('+sorted.length+'건)</h3><button type="button" class="btn ghost sm" data-reload-notices>새로고침</button></div><div class="notice-live-state">'+esc(sync)+'</div>'+
+      (list.length?list.map(n=>'<div class="fitrow" data-parent-notice-id="'+esc(n.id)+'" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+parentReceiptHtml(n)+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'" '+(deleting||!fresh?'disabled':'')+'>삭제</button></div>':'')+'</div>').join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');
+    bind();
+    if(fresh&&targetId&&!focused){focused=true;const el=[...box.querySelectorAll('[data-parent-notice-id]')].find(x=>x.dataset.parentNoticeId===targetId);if(el)focusPushCard(el);else toast('해당 답장이 없거나 삭제되었어요.')}
+    box.querySelectorAll('[data-parent-notice-delete]').forEach(b=>b.onclick=async()=>{
+      const n=list.find(x=>x.id===b.dataset.parentNoticeDelete);if(deleting||!fresh||!current()||!canDelete||!n||n.key!==key)return;
+      if(!confirm('보낸 알림을 삭제할까요?\\n이미 지도진이 확인했거나 답장한 경우에도 도장 알림함과 답장 내역에서 함께 사라집니다. 이미 전달된 푸시나 확인한 내용은 회수할 수 없습니다.'))return;
+      if(!current())return;deleting=true;box.querySelectorAll('[data-parent-notice-delete]').forEach(x=>x.disabled=true);
+      try{await F.runTransaction(db,async tx=>{if(!current()||!parentNoticeOwnKey(key,account,S.user?.email))throw Error('로그인 상태가 변경되었어요.');const ref=F.doc(db,'notices',n.id),snap=await tx.get(ref);if(!snap.exists())return;const d=snap.data();if(d.key!==key||!NOTICE_TYPES.includes(d.type)||d.createdAt!==n.createdAt||d.date!==n.date||d.memo!==n.memo)throw Error('알림이 변경되었어요. 새로고침 후 다시 시도해 주세요.');tx.delete(ref)});if(current()){toast('보낸 알림을 삭제했어요');await myNotices(key,box,mode,visible)}}
+      catch(e){if(current())toast('삭제하지 못했어요. '+why(e))}
+      finally{deleting=false;if(current())box.querySelectorAll('[data-parent-notice-delete]').forEach(x=>x.disabled=!fresh)}
+    });
+  }
+  loading();
+  try{
+    const query=F.query(F.collection(db,'notices'),F.where('key','==',key));
+    unsubscribe=F.onSnapshot(query,{includeMetadataChanges:true},snap=>{
+      if(!current()){stop();return}
+      if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){if(serverRows)draw(serverRows,false);return}
+      serverRows=snap.docs.map(d=>({...d.data(),id:d.id}));draw(serverRows,true);
+    },e=>{if(!current())return;console.warn('알림 조회 실패',e?.code);if(serverRows)draw(serverRows,false);else loading('알림 내역을 불러오지 못했어요. 다시 확인해 주세요.')});
+  }catch(e){if(current())loading('알림 내역을 불러오지 못했어요. 다시 확인해 주세요.')}
 }
+
 let stopNotices,noticeWatchUid=null,noticeLoadState='idle',noticeLoadError='',noticeGeneration=0,noticeServerAt='',noticeDelta='',noticePendingCount=0;
 function noticeRowsFromSnapshot(snap){return snap.docs.map(d=>({...d.data(),id:d.id}))}
 function acceptNoticeSnapshot(snap,announce){
