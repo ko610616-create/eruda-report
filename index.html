@@ -505,6 +505,7 @@ const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 // =====================================================================
 
 import {broadcastUI} from './broadcast-ui.mjs';
+import {STORY_BATCH_LIMIT,createStoryBatch,runStoryBatch} from './story-batch.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -1957,7 +1958,7 @@ function vStories(){
   return `<div class="card">
     <h2>📸 이루다 스토리</h2>
     <div class="note">올린 사진은 등록된 <b>모든 학부모님</b>이 이루다 스토리에서 24시간 동안 볼 수 있어요(인스타 스토리처럼).</div>
-    <button class="btn full" style="margin-top:12px" id="reportCamera" ${busy||!count?'disabled':''}>사진 촬영·올리기</button>
+    <button class="btn full" style="margin-top:12px" id="reportCamera" ${busy||!count?'disabled':''}>사진 촬영·올리기 (최대 50장)</button>
     ${count?'':'<div class="note">먼저 원생과 보호자 번호를 등록해 주세요.</div>'}
   </div><div class="card"><h2>올린 스토리</h2><div class="note" id="adminStoryPosts">불러오는 중…</div></div>`;
 }
@@ -1972,8 +1973,62 @@ async function writeSharedStory(story){
   await F.setDoc(F.doc(db,'stories',story.id),story);
   return story;
 }
+function sharedStoryBatchSheet(target,audience){
+  if(!target.length){toast('보호자 번호가 등록된 원생이 없어요');return}
+  if(busy||document.querySelector('[data-story-batch]')){toast('다른 사진 등록이 진행 중이에요');return}
+  const owner=S.user?.uid;
+  if(!owner||auth.currentUser?.uid!==owner||!isAdminPage()||!loaded)return;
+  const bg=sheet(`<h3>${esc(audience)} 이루다 스토리</h3>
+    <div class="note">사진 선택에서 최대 50장까지 한 번에 골라 주세요. 모든 등록 학부모님께 24시간 표시됩니다. 기존 고화질 압축(최대 1920px·약 250KB/장)을 유지해요.</div>
+    <div class="row" style="margin-top:12px"><button class="btn grow" data-batch-camera>사진 촬영</button><button class="btn ghost grow" data-batch-gallery>사진 선택 (최대 50장)</button></div>
+    <input type="file" class="hide" data-batch-camera-file accept="image/*" capture="environment">
+    <input type="file" class="hide" data-batch-gallery-file accept="image/*" multiple>
+    <div class="note" role="status" aria-live="polite" data-batch-status></div>
+    <progress data-batch-progress value="0" max="1" style="width:100%" hidden></progress>
+    <div data-batch-errors style="max-height:180px;overflow:auto"></div>
+    <button class="btn full hide" style="margin-top:8px" data-batch-retry>미완료 사진 다시 올리기</button>
+    <button class="btn ghost full" style="margin-top:8px" data-batch-close>닫기</button>`);
+  bg.dataset.storyBatch='';
+  const q=s=>bg.querySelector(s),camera=q('[data-batch-camera-file]'),gallery=q('[data-batch-gallery-file]'),cameraBtn=q('[data-batch-camera]'),galleryBtn=q('[data-batch-gallery]'),retry=q('[data-batch-retry]'),close=q('[data-batch-close]'),status=q('[data-batch-status]'),progress=q('[data-batch-progress]'),errors=q('[data-batch-errors]');
+  const active=()=>bg.isConnected&&isAdminPage()&&loaded&&S.user?.uid===owner&&auth.currentUser?.uid===owner;
+  let items=[],running=false;
+  const incomplete=()=>items.some(i=>i.state!=='done');
+  function refresh(){
+    if(!bg.isConnected)return;
+    const done=items.filter(i=>i.state==='done').length,failed=items.filter(i=>i.state==='failed').length;
+    const current=items.find(i=>i.state==='preparing'||i.state==='saving');
+    progress.hidden=!items.length;progress.max=items.length||1;progress.value=done;
+    if(items.length)status.textContent=done+' / '+items.length+'장 저장 완료'+(failed?' · 실패/대기 '+failed+'장':'')+(current?' · '+current.name+' '+(current.state==='preparing'?'변환 중':'저장 중'):'');
+    errors.replaceChildren(...items.filter(i=>i.state==='failed').map(i=>{const p=document.createElement('div');p.className='meta';p.textContent=i.name+' · '+i.error;return p}));
+    cameraBtn.disabled=galleryBtn.disabled=running||incomplete();close.disabled=running;retry.disabled=running;
+    retry.classList.toggle('hide',running||!incomplete());
+  }
+  async function upload(){
+    if(running||!active()||!items.length)return;
+    running=true;refresh();
+    try{
+      await runStoryBatch(items,{active,prepare:async item=>({id:item.id,photo:await compressReportPhoto(item.file,true),createdAt:new Date().toISOString(),audience,by:S.myName||''}),write:async story=>{const saved=await writeSharedStory(story);if(active()){adminStories.set(story.id,saved);sharedStories.add(story.id)}return saved},wait:p=>limit(p,20000),onChange:refresh});
+      if(!active())return;
+      if(!incomplete()){toast('이루다 스토리 '+items.length+'장 등록 완료');}
+      else{toast('미완료 사진은 다시 올리기를 눌러 주세요');}
+      void loadAdminStories();
+    }finally{running=false;refresh()}
+  }
+  function select(e){
+    const files=Array.from(e.target.files||[]);e.target.value='';
+    if(!files.length||running||incomplete()||!active())return;
+    if(files.length>STORY_BATCH_LIMIT){status.textContent='최대 50장까지만 선택할 수 있어요. 다시 선택해 주세요.';return}
+    items=createStoryBatch(files,()=>uid()+Math.random().toString(36).slice(2,8));refresh();void upload();
+  }
+  cameraBtn.onclick=()=>camera.click();galleryBtn.onclick=()=>gallery.click();
+  camera.onchange=gallery.onchange=select;retry.onclick=()=>void upload();
+  close.onclick=()=>{if(!running&&(!incomplete()||confirm('아직 저장되지 않은 사진이 있어요. 닫을까요? 이미 저장된 사진과 전송 대기 요청은 취소되지 않아요.')))bg.remove()};
+  bg.addEventListener('click',e=>{if(e.target===bg){e.stopImmediatePropagation();if(!running)close.click()}},true);
+}
+
 function reportPhotoSheet(target,audience=''){
   const group=Array.isArray(target);
+  if(group)return sharedStoryBatchSheet(target,audience);
   let remaining=group?target:S.students.filter(s=>s.id===target&&phonesOf(s).length);
   if(busy){toast('다른 저장이 끝나는 중이에요. 잠시 뒤 다시 눌러 주세요');return}
   if(!remaining.length){toast('보호자 번호가 등록된 원생이 없어요');return}
