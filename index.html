@@ -505,6 +505,7 @@ const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 // =====================================================================
 
 import {broadcastUI} from './broadcast-ui.mjs';
+import {schoolInbox,schoolAdmin} from './school-notices.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -685,6 +686,7 @@ function broadcastOwner(){
   return PUSH_ENABLED&&masterAllowed()&&S.user.uid===webPushConfig.ownerUid?S.user.uid:null;
 }
 const broadcasts=broadcastUI({F,db,sheet,esc,toast,owner:broadcastOwner,config:()=>webPushConfig,test:testBroadcast});
+const schoolAdminUI=schoolAdmin({F,db,sheet,esc,toast,owner:()=>masterAllowed()?S.user.uid:null});
 let messagingSdk,activePushOwner=null,pushUnsubscribe=null,pushRefreshing=null,pushRequesting=false,pushRegistering=null,pushStopping=false;
 let pushRefreshAt=0,pushRetryAt=0,pushStatusError='';
 const pushOptKey='eruda-push-opt-in-v1';
@@ -984,7 +986,7 @@ function openPushTarget(data){const hash=ErudaPush.targetHash(data);if(location.
 function focusPushCard(el){if(!el)return;for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({block:'center',behavior:'smooth'});el.style.outline='2px solid #c6374b';setTimeout(()=>{el.style.outline=''},2200)}
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();document.querySelector('[data-school-admin]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
   if(inviting)return;
@@ -1107,20 +1109,35 @@ function parentReport(demo=null){
   const nav=$('#nav');
   $('#view').dataset.p='';
   nav.classList.remove('hide');
-  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알리기</button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
+  nav.innerHTML=`<button data-parent-tab="report"><span class="ic">${icon(IC.chart)}</span>성장 리포트</button><button data-parent-tab="stories"><span class="ic">${icon(IC.photo)}</span>이루다 스토리</button><button data-parent-tab="family"><span class="ic">${icon(IC.people)}</span>가족 관리</button><button data-parent-tab="notice"><span class="ic">${icon('M4 5h16v11H9l-5 4zM8 9h8M8 12h5')}</span>알림함<span data-school-badge></span></button><button data-intro><span class="ic">${icon('M3 11l9-7 9 7M5 10v10h14V10')}</span>도장 소개</button>`;
   const uid=S.user.uid,key=S.user.email.split('@')[0],isLegacy=S.user.email.endsWith('@'+PARENT_DOMAIN);
   let replyTarget=!demo&&pushTarget()?.kind==='parent-reply'?pushTarget():null;
-  if(!demo&&pushTarget()&&!replyTarget)clearPushTarget(false);
+  let announcementTarget=!demo&&pushTarget()?.kind==='broadcast'?pushTarget():null;
+  if(!demo&&pushTarget()&&!replyTarget&&!announcementTarget)clearPushTarget(false);
   let active='report',page=0,state='loading',me=null,kids=null,legacy=null,shared=[],sig,seen=false,expiryTimer,subs=[],run=0,storyUnsub=null,storyPending=false,storyError=false;
   const stopStories=()=>{if(storyUnsub)storyUnsub();storyUnsub=null;storyPending=false;storyError=false;if(!demo)shared=[]};
   const stopSubs=()=>{subs.forEach(f=>f());subs=[];stopStories()};
   // 승인 보호자는 권한 받은 아이들(kids), 아직 승인 전인 기존 계정은 예전 리포트(legacy)
   const pages=()=>kids?kids.filter(k=>!k.denied).map(k=>({...(k.data||{}),name:k.data?.name||k.name,sid:k.sid,notice:k.name}))
     :legacy?[legacy,...(legacy.sibs||[])]:[];
-  let viewReplyPending=false;
+  let viewReplyPending=false,hubMode='announcements',hubKey='',targetId='';
+  const schoolEligible=()=>!demo&&S.user?.uid===uid&&auth.currentUser?.uid===uid&&state==='ok'&&me?.status==='approved'&&pages().length>0;
+  let watchingSchool=false;
+  const updateSchool=()=>{const badge=nav.querySelector('[data-school-badge]'),count=inbox.unread();if(badge)badge.textContent=count?' '+count:'';const box=$('#view').querySelector('[data-school-notices]');if(box){const id=inbox.ready()?targetId:'';if(id)targetId='';inbox.render(box,id)}};
+  const inbox=schoolInbox({F,db,uid,active:schoolEligible,onChange:updateSchool,esc,toast});
+  function schoolWatch(){const eligible=schoolEligible();if(eligible&&!watchingSchool){watchingSchool=true;inbox.start()}else if(!eligible&&watchingSchool){watchingSchool=false;inbox.stop();targetId='';updateSchool()}}
+  function renderHub(k,target){
+    const view=$('#view');const tabs='<div class="row" style="flex-wrap:wrap;margin-bottom:12px">'+[['announcements','전체 공지'],['replies','받은 답장'],['sent','보낸 알림'],['compose','새 알림 보내기']].map(([id,label])=>'<button class="btn '+(hubMode===id?'':'ghost')+' sm grow" data-hub-mode="'+id+'">'+label+'</button>').join('')+'</div>';
+    const keyFor=k?(kids?uid:key):null;
+    if(hubMode==='compose'&&k){noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo,null);view.insertAdjacentHTML('afterbegin',tabs)}
+    else{view.innerHTML=tabs+'<div class="card" '+(hubMode==='announcements'?'data-school-notices':'data-school-history')+'></div>';if(hubMode==='announcements'){if(demo)view.querySelector('[data-school-notices]').innerHTML='<div class="note">미리보기 · 실제 공지는 표시하지 않아요.</div>';else updateSchool()}else if(k&&!demo)myNotices(keyFor,view.querySelector('[data-school-history]'),hubMode==='replies'?'replies':'sent',20,target?.id||'');else view.querySelector('[data-school-history]').textContent='도장 승인 뒤에 확인할 수 있어요.';}
+    view.querySelectorAll('[data-hub-mode]').forEach(b=>b.onclick=()=>{hubMode=b.dataset.hubMode;hubKey='';render()});
+  }
   function render(){
     clearTimeout(expiryTimer);
-    if(replyTarget&&state==='ok'&&pages().length){active='notice';viewReplyPending=true;}
+    schoolWatch();
+    if(replyTarget&&state==='ok'&&pages().length){active='notice';hubMode='replies';viewReplyPending=true;hubKey='';}
+    if(announcementTarget&&state==='ok'&&pages().length){active='notice';hubMode='announcements';targetId=announcementTarget.id||'';announcementTarget=null;hubKey='';clearPushTarget(false)}
     if(!demo&&(active!=='stories'||state!=='ok'))stopStories();
     nav.querySelectorAll('[data-parent-tab]').forEach(button=>{
       const selected=button.dataset.parentTab===active;
@@ -1129,13 +1146,13 @@ function parentReport(demo=null){
     });
     const view=$('#view');
     if(active==='family'||active==='notice'){ // 가족 관리·알리기는 아래 창이 아니라 화면 전체로
-      if(view.dataset.p===active)return; // 입력 중에 다시 그리지 않음
-      view.dataset.p=active;
-      if(active==='family'){familySheet(me,(kids||[]).filter(k=>!k.denied),true,demo);return}
+      if(active==='family'){if(view.dataset.p===active)return;view.dataset.p=active;familySheet(me,(kids||[]).filter(k=>!k.denied),true,demo);return}
       const k=pages()[page]||pages()[0];
-      if(!k){view.innerHTML='<div class="card empty">도장 승인 뒤에 보낼 수 있어요.</div>';return}
+      const nextKey=[state,hubMode,k?.sid||k?.name||'',schoolEligible()].join('|');
+      if(view.dataset.p===active&&hubKey===nextKey)return;
+      view.dataset.p=active;hubKey=nextKey;
       const target=viewReplyPending?replyTarget:null;viewReplyPending=false;replyTarget=null;if(target)clearPushTarget(false);
-      noticeSheet(kids?k.notice:k.name,kids?k.sid:undefined,true,demo,target);return}
+      renderHub(k,target);return}
     view.dataset.p='';
     if(state==='error'){view.innerHTML='<div class="card empty">불러오지 못했어요. 새로고침해 주세요.</div>';return}
     if(state==='wait'){view.innerHTML=`<div class="card"><h2>⏳ 도장 승인을 기다리고 있어요</h2><div class="fb">${me?'가입 신청이 접수됐어요. 큰사범님이 확인한 뒤에 리포트를 볼 수 있어요.':'아직 승인된 정보가 없어요. 가입 신청을 하셨는지 확인해 주세요.'}\n문의 ${esc(DOJO.tel)}</div></div>`+(!demo?parentPushHtml():'');if(!demo)bindParentPush(view);return}
@@ -1223,7 +1240,7 @@ function parentReport(demo=null){
   const recheck=()=>{if(!document.hidden){if(kids)apply();else if(active==='report')render()}}; // 초대한 분의 승인 취소는 내 문서가 안 바뀌므로 돌아올 때 확인
   document.addEventListener('visibilitychange',recheck);
   stopParentReport=()=>{
-    run++;unsubMe();stopSubs();document.removeEventListener('visibilitychange',recheck);
+    run++;inbox.stop();unsubMe();stopSubs();document.removeEventListener('visibilitychange',recheck);
     document.querySelector('#installTop')?.remove();
     clearTimeout(expiryTimer);
   };
@@ -3064,9 +3081,10 @@ function vNotices(){ // 학부모 예정 일정은 확인 여부와 무관하게
   const todayRows=[...now,...staffToday].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(b.id).localeCompare(String(a.id)));
   const totalToday=now.length+staffToday.length,unreadToday=now.filter(n=>!seenNotice(n)).length+staffToday.filter(ownerNoticeUnread).length;
   const sum=[...NOTICE_TYPES.map(t=>[t,now.filter(n=>n.type===t).length]),['지도진 전달사항',staffToday.length]].filter(([,c])=>c).map(([t,c])=>`${t} ${c}`).join(' · ');
-  return`${unreadNoticeToolbar()}<button type="button" class="btn ghost full" id="searchAllNotices" style="margin-bottom:8px">🔎 전체 알림 검색</button>${staffNoticeLaunchHtml()}${noticeDeleteToolbar()}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 오늘 접수·예정 일정</h2><div class="today-date">${dayLabel(today)}</div></div><div class="today-count">${totalToday}건</div></div><div class="today-summary"><b>미확인 ${unreadToday}건</b>${sum?' · '+esc(sum):''}</div>${todayRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,x.date!==today)).join('')||(noticeLoadState==='ready'?'<div class="empty">오늘은 알림이 없어요.</div>':noticeLoadState==='error'?'<div class="empty">알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.</div>':'<div class="empty">오늘 일정을 확인 중이에요.</div>')}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${pastRows.length?`<details class="card" data-past-notices><summary style="cursor:pointer;font-weight:800">지난 알림 ${pastRows.length}건 <span class="meta">미확인 ${pastRows.filter(n=>!seenNotice(n)).length}건</span></summary><div style="margin-top:10px">${pastRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,true)).join('')}</div></details>`:''}
+  return`${unreadNoticeToolbar()}<button type="button" class="btn ghost full" id="searchAllNotices" style="margin-bottom:8px">🔎 전체 알림 검색</button>${staffNoticeLaunchHtml()}${noticeDeleteToolbar()}${masterAllowed()&&!testBroadcast?'<div class="card"><h2>📢 사이트 전체 공지</h2><button class="btn full" id="schoolNoticeManage">공지함 관리 · 등록 / 수정 / 삭제</button></div>':''}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 오늘 접수·예정 일정</h2><div class="today-date">${dayLabel(today)}</div></div><div class="today-count">${totalToday}건</div></div><div class="today-summary"><b>미확인 ${unreadToday}건</b>${sum?' · '+esc(sum):''}</div>${todayRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,x.date!==today)).join('')||(noticeLoadState==='ready'?'<div class="empty">오늘은 알림이 없어요.</div>':noticeLoadState==='error'?'<div class="empty">알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.</div>':'<div class="empty">오늘 일정을 확인 중이에요.</div>')}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>row(x,false)).join('')}</div>`:''}${pastRows.length?`<details class="card" data-past-notices><summary style="cursor:pointer;font-weight:800">지난 알림 ${pastRows.length}건 <span class="meta">미확인 ${pastRows.filter(n=>!seenNotice(n)).length}건</span></summary><div style="margin-top:10px">${pastRows.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,true)).join('')}</div></details>`:''}
    <div class="note">예정 일정은 확인했더라도 일정 당일까지 상단에 표시돼요. 지난 알림은 확인 여부와 관계없이 지난 알림 목록에 유지돼요. 지도진 전달사항도 기록으로 유지돼요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
+  if(e.target.closest('#schoolNoticeManage')){schoolAdminUI.open();return}
   if(e.target.closest('#parentBroadcast')){broadcasts.compose();return}
   if(e.target.closest('#broadcastHistory')){broadcasts.history();return}
   if(e.target.closest('#openStaffNotices')){S.tab='staffNotices';window.scrollTo(0,0);renderAdmin();return}
