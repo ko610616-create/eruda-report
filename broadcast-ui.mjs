@@ -1,4 +1,5 @@
 import './push-worker/notification.js';
+import {broadcastSchoolNotice} from './school-notices.mjs';
 const push = globalThis.ErudaPush;
 const koreaTime = new Intl.DateTimeFormat('ko-KR', {dateStyle:'medium', timeStyle:'medium', timeZone:'Asia/Seoul'});
 const time = stamp => stamp?.toDate ? koreaTime.format(stamp.toDate()) : '대기 중';
@@ -20,7 +21,7 @@ export function broadcastUI({F, db, sheet, esc, toast, owner, config, test}) {
     const uid = maySend();
     if (!uid) return;
     const bg = modal(`<h3>${test ? '테스트 기기 공지' : '전체 학부모 공지'}</h3>
-      <div class="note">${test ? 'PC 허용 목록에 지정한 테스트 기기 한 대로만 전송합니다.' : '알림을 허용한 학부모의 휴대폰 잠금 화면에 표시됩니다. 원생의 개인정보를 제외해 주세요.'}</div>
+      <div class="note">${test ? 'PC 허용 목록에 지정한 테스트 기기 한 대로만 전송합니다.' : '전체 승인 학부모의 사이트 공지함에 저장되고 알림을 허용한 기기에 푸시가 발송됩니다. 원생의 개인정보를 제외해 주세요.'}</div>
       ${test ? '<label for="testUid">테스트 학부모 UID</label><input id="testUid" autocomplete="off">' : ''}
       <label for="broadcastPreset">공지 문구 선택</label><select id="broadcastPreset">
         <optgroup label="기본 문구">${Object.entries(push.presets).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</optgroup>
@@ -124,12 +125,12 @@ export function broadcastUI({F, db, sheet, esc, toast, owner, config, test}) {
         await F.runTransaction(db, async tx => {
           const old = await tx.get(ref);
           if (!active()) throw Error('계정이 변경되었어요.');
-          if (!old.exists()) tx.set(ref, {...payload, createdAt:F.serverTimestamp()});
+          if (!old.exists()) {tx.set(ref, {...payload, createdAt:F.serverTimestamp()});if(!test)tx.set(F.doc(db,'schoolNotices',ref.id),broadcastSchoolNotice(F,uid,message));}
           else if (!Object.entries(payload).every(([k,v])=>old.data()[k] === v)) throw Error('요청이 일치하지 않아요.');
         });
         if (!active()) return;
         bg.remove();
-        toast(test ? '테스트 요청을 등록했어요. 테스트 내역에서 요청 ID를 확인하세요.' : '전체 공지 요청을 등록했어요. 발송 내역에서 진행 상황을 확인하세요.');
+        toast(test ? '테스트 요청을 등록했어요. 테스트 내역에서 요청 ID를 확인하세요.' : '사이트 공지 저장 및 푸시 요청 등록을 완료했어요. 발송 내역에서 진행 상황을 확인하세요.');
       } catch { status.textContent = '등록을 확인하지 못했어요. 같은 내용으로 다시 확인해 주세요.'; }
       finally { busy = false; update(); }
     };

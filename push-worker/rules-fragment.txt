@@ -54,3 +54,37 @@ match /pushBroadcastTestResults/{id} { allow read: if erudaPushOwner(); }
 // Recipient ledgers, audience pages, checkpoints and all result writes are server-only.
 match /pushSent/{path=**} { allow read, write: if false; }
 match /pushBroadcastState/{path=**} { allow read, write: if false; }
+
+// School-wide notices are separate from push requests and never expose delivery metadata.
+function erudaSchoolParent() {
+  let g = get(/databases/$(database)/documents/guardians/$(request.auth.uid)).data;
+  return request.auth != null && g.status == 'approved'
+    && (g.get('sponsor','') == '' ||
+      get(/databases/$(database)/documents/guardians/$(g.sponsor)).data.status == 'approved');
+}
+function erudaSchoolNoticeData(d) {
+  return d.keys().hasAll(['ownerUid','title','body','pinUntil','createdAt','updatedAt'])
+    && d.keys().hasOnly(['ownerUid','title','body','pinUntil','createdAt','updatedAt'])
+    && d.title is string && d.title.size() > 0 && d.title.size() <= 80
+    && d.body is string && d.body.size() > 0 && d.body.size() <= 1000
+    && d.pinUntil is string && (d.pinUntil == '' || d.pinUntil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+    && d.createdAt is timestamp && d.updatedAt == request.time;
+}
+match /schoolNotices/{id} {
+  allow read: if request.auth != null && (isOwner() || erudaSchoolParent());
+  allow create: if request.auth != null && isOwner()
+    && erudaSchoolNoticeData(request.resource.data)
+    && request.resource.data.ownerUid == request.auth.uid && request.resource.data.createdAt == request.time;
+  allow update: if request.auth != null && isOwner()
+    && erudaSchoolNoticeData(request.resource.data)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','body','pinUntil','updatedAt']);
+  allow delete: if request.auth != null && isOwner();
+}
+match /schoolNoticeReads/{uid}/items/{id} {
+  allow read: if request.auth != null && (isOwner() || (uid == request.auth.uid && erudaSchoolParent()));
+  allow create, update: if request.auth != null && uid == request.auth.uid && erudaSchoolParent()
+    && request.resource.data.keys().hasAll(['version','readAt'])
+    && request.resource.data.keys().hasOnly(['version','readAt'])
+    && request.resource.data.readAt == request.time
+    && request.resource.data.version == get(/databases/$(database)/documents/schoolNotices/$(id)).data.updatedAt;
+}

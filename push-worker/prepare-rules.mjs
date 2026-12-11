@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 
 const begin = '// BEGIN ERUDA PUSH RULES', end = '// END ERUDA PUSH RULES';
 const protectedRoots = new Set(['pushConfig','pushDevices','pushReads','pushSent','pushBroadcasts','pushBroadcastTests',
-  'pushBroadcastTemplates','pushBroadcastResults','pushBroadcastTestResults','pushBroadcastState']);
+  'pushBroadcastTemplates','pushBroadcastResults','pushBroadcastTestResults','pushBroadcastState','schoolNotices','schoolNoticeReads']);
 const scanner = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|\{[a-zA-Z_]\w*(?:=\*\*)?\}|[a-zA-Z_]\w*|[^\s]/g;
 
 export function mergeRules(source, fragment) {
