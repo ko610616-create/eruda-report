@@ -1090,15 +1090,30 @@ function parentLogin(){
       // 체크하면 창을 닫아도 로그인 유지, 해제하면 창을 닫을 때 로그아웃
       await A.setPersistence?.(auth,PARENT_TEST?A.browserSessionPersistence:keep?A.browserLocalPersistence:A.browserSessionPersistence);
       if(apply){
-        try{await A.createUserWithEmailAndPassword(auth,mine,pw)}
-        catch(e){if(!String(e?.code).includes('email-already-in-use'))throw e;await A.signInWithEmailAndPassword(auth,mine,pw)}
-        const uid=auth.currentUser?auth.currentUser.uid:S.user.uid,ref=F.doc(db,'guardians',uid);
-        if((await F.getDoc(ref)).exists())toast('이미 신청하신 번호예요');
-        else{await F.setDoc(ref,{...apply,email:mine,status:'pending',sponsor:'',via:'signup',createdAt:new Date().toISOString()});toast('가입 신청을 보냈어요')}
+        let joined=null;
+        for(let v=1;v<=3&&!joined;v++){
+          const em=v===1?mine:await guardEmailN(phone,v);
+          try{await A.createUserWithEmailAndPassword(auth,em,pw)}
+          catch(e){if(!String(e?.code).includes('email-already-in-use'))throw e;
+            try{await A.signInWithEmailAndPassword(auth,em,pw)}catch(e2){continue}}
+          const u=auth.currentUser?auth.currentUser.uid:S.user.uid,r=F.doc(db,'guardians',u),snap=await F.getDoc(r);
+          if(snap.exists()&&['revoked','rejected'].includes(snap.data().status)){await A.signOut(auth);continue}
+          joined={uid:u,ref:r,exists:snap.exists(),email:em};
+        }
+        if(!joined)throw Object.assign(new Error('reset'),{code:'auth/email-already-in-use'});
+        const uid=joined.uid,ref=joined.ref;
+        if(joined.exists)toast('이미 신청하신 번호예요');
+        else{await F.setDoc(ref,{...apply,email:joined.email,status:'pending',sponsor:'',via:'signup',createdAt:new Date().toISOString()});toast('가입 신청을 보냈어요')}
         if(PUSH_ENABLED&&!PARENT_TEST&&joinPushConsent&&auth.currentUser?.uid===uid){pushWrite(pushOffKey(uid),null);pushWrite(pushOptKey,uid);if(S.user?.uid===uid)showPushButton()}
       }else{
-        try{await A.signInWithEmailAndPassword(auth,email,pw)}
-        catch(e){if(!/invalid-credential|wrong-password|user-not-found/.test(String(e?.code)))throw e;await A.signInWithEmailAndPassword(auth,mine,pw)}
+        let ok=false,lastErr=null;
+        try{await A.signInWithEmailAndPassword(auth,email,pw);ok=true}
+        catch(e){if(!/invalid-credential|wrong-password|user-not-found/.test(String(e?.code)))throw e;lastErr=e}
+        for(let v=1;v<=3&&!ok;v++){
+          try{await A.signInWithEmailAndPassword(auth,v===1?mine:await guardEmailN(phone,v),pw);ok=true}
+          catch(e){if(!/invalid-credential|wrong-password|user-not-found/.test(String(e?.code)))throw e;lastErr=e}
+        }
+        if(!ok)throw lastErr;
       }
     }catch(e){
       const c=e&&e.code||'';
@@ -1243,6 +1258,8 @@ function parentReport(demo=null){
 const INVITE_LIFE=24*60*60*1000;
 const RELATIONS=['엄마','아빠','할머니','할아버지','기타 가족'];
 const guardEmail=async phone=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('guardian|'+digits(phone))))].map(b=>b.toString(16).padStart(2,'0')).join('')+'@'+GUARD_DOMAIN;
+// 계정 초기화: 예전 계정을 지우지 않고 새 버전 계정으로 다시 가입 (리포트·기록은 그대로)
+const guardEmailN=async(phone,v)=>v<=1?guardEmail(phone):[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('guardian|v'+v+'|'+digits(phone))))].map(b=>b.toString(16).padStart(2,'0')).join('')+'@'+GUARD_DOMAIN;
 const msOf=t=>t?.toMillis?t.toMillis():Date.parse(t)||Date.now();
 const inviteState=v=>v.usedBy?'사용됨':v.cancelled?'취소됨':Date.now()>msOf(v.createdAt)+INVITE_LIFE?'기간 지남':'대기 중';
 function shareInvite(token){
@@ -1621,7 +1638,7 @@ function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
  <details><summary><span><span class="step">문의</span>학부모님이 비밀번호를 잊으셨을 때</span></summary><ol>
   <li>원생 탭 › 아이 이름 누르기 › 아래 <b>로그인 ID 복사</b>.</li>
   <li>Firebase 콘솔(console.firebase.google.com) › Authentication › 사용자 › 검색창에 붙여넣기 › 그 줄 오른쪽 ⋮ › <b>계정 삭제</b>.</li>
-  <li>학부모님께 "처음 왔어요"로 <b>다시 가입 신청</b>하시라고 안내 › <b>학부모</b> 탭에서 다시 승인. (계정을 지우면 예전 승인은 이어지지 않아요. 예전 항목은 «승인 취소») 리포트·기록은 그대로예요.</li>
+  <li><b>학부모</b> 탭에서 그분 카드의 <b>계정 초기화</b>를 누른 뒤, 학부모님께 "처음 왔어요"로 같은 번호·새 비밀번호로 <b>다시 가입 신청</b>하시라고 안내 › <b>학부모</b> 탭에서 다시 승인. 리포트·기록은 그대로예요.</li>
   <li>보호자 계정(휴대폰 번호 가입)의 로그인 ID는 <b>학부모</b> 탭의 «로그인 ID 복사»를 쓰세요.</li>
   <li>"이미 가입한 번호예요"가 뜨는데 본인이 만든 적 없다고 하시면 — 누군가 그 번호로 먼저 만든 것이에요. 같은 방법으로 삭제 후 다시 신청하게 해 주세요.</li></ol></details>
  <details><summary><span><span class="step">관리</span>퇴원생 · 이름/번호 변경</span></summary><ul>
@@ -2524,7 +2541,7 @@ function guardianCard(g,keys){
     <div class="row" style="margin-top:10px;flex-wrap:wrap">
       ${g.status==='approved'?`<button class="btn sm" data-ga="approve">자녀 연결 저장</button><button class="btn danger sm" data-ga="revoked">승인 취소</button>`
         :`<button class="btn sm" data-ga="approve">승인</button>${g.status!=='held'?'<button class="btn ghost sm" data-ga="held">보류</button>':''}${g.status!=='rejected'?'<button class="btn danger sm" data-ga="rejected">거절</button>':''}`}
-      <button class="btn ghost sm" data-gcopy="${esc(g.email)}">로그인 ID 복사</button><button type="button" class="btn ghost sm" data-gnotices>보낸 알림 조회</button></div></div>`;
+      <button class="btn ghost sm" data-gcopy="${esc(g.email)}">로그인 ID 복사</button><button type="button" class="btn danger sm" data-ga="reset">계정 초기화</button><button type="button" class="btn ghost sm" data-gnotices>보낸 알림 조회</button></div></div>`;
 }
 function studentGuardians(keysByStudent){
   const q=normName(S.pq||''),list=sorted().filter(s=>!q||normName(s.name).includes(q)).slice(0,q?50:30);
@@ -2671,6 +2688,8 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.gcopy){navigator.clipboard.writeText(t.dataset.gcopy).then(()=>toast('복사했어요')).catch(()=>toast(t.dataset.gcopy));return}
   if(t.dataset.ivx){try{await F.updateDoc(F.doc(db,'invites',t.dataset.ivx),{cancelled:true});toast('초대를 취소했어요')}catch(err){toast('취소하지 못했어요'+why(err))}return}
   const card=t.closest('[data-g]'),uid=card.dataset.g,act=t.dataset.ga;
+  if(act==='reset'&&!t.dataset.sure){t.dataset.sure=1;t.textContent='한 번 더 누르면 초기화';return}
+  if(act==='reset'&&!confirm('이 학부모 로그인 계정을 초기화할까요?\n예전 비밀번호로는 더 이상 들어올 수 없어요.\n학부모님은 «처음 왔어요»로 같은 번호·새 비밀번호로 다시 가입 신청하고, 학부모 탭에서 다시 승인해 주세요.\n아이 리포트와 기록은 그대로 남아요.')){t.dataset.sure='';t.textContent='계정 초기화';return}
   if((act==='revoked'||act==='rejected')&&!t.dataset.sure){t.dataset.sure=1;t.textContent='한 번 더 누르면 '+(act==='revoked'?'승인 취소':'거절');return}
   const sids=[...card.querySelectorAll('[data-gk]:checked')].map(x=>x.dataset.gk);
   const correctSid=card.dataset.correctSid||'';
@@ -2681,8 +2700,10 @@ $('#view').addEventListener('click',async e=>{
   t.disabled=true;
   try{
     if(act==='approve')await approveGuardian(uid,sids,correctSid);
+    else if(act==='reset'){const batch=F.writeBatch(db);batch.update(F.doc(db,'guardians',uid),{status:'revoked',resetAt:new Date().toISOString()});
+      (S.grants||[]).filter(x=>x.uid===uid).forEach(x=>batch.delete(F.doc(db,'grants',x.id)));await limit(batch.commit())}
     else await F.updateDoc(F.doc(db,'guardians',uid),{status:act});
-    toast(act==='approve'?'승인했어요':act==='held'?'보류했어요':act==='revoked'?'승인을 취소했어요':'거절했어요');drawParents();
+    toast(act==='approve'?'승인했어요':act==='held'?'보류했어요':act==='revoked'?'승인을 취소했어요':act==='reset'?'계정을 초기화했어요. 학부모님께 다시 가입 신청해 달라고 안내해 주세요':'거절했어요');drawParents();
   }catch(err){console.error(err);toast('처리하지 못했어요'+why(err));t.disabled=false}
 });
 
