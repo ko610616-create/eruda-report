@@ -154,7 +154,7 @@ main{padding:18px 16px 104px}
 .notice-checked .checked-preview{display:block;color:var(--muted);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
 .notice-checked .checked-mark{font-size:.72rem;color:var(--ok);white-space:nowrap;font-weight:700}
 .notice-checked .checked-arrow{font-size:1.2rem;line-height:1;color:var(--muted)}
-.notice-copy{flex-shrink:0;min-width:48px;min-height:44px;padding:0 10px;border:1px solid currentColor;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:.8rem;font-weight:800;cursor:pointer}
+.notice-copy{flex-shrink:0;margin:0 6px;min-width:48px;min-height:44px;padding:0 10px;border:1px solid currentColor;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:.8rem;font-weight:800;cursor:pointer}
 .notice-checked[open] .checked-arrow{transform:rotate(90deg)}
 .notice-checked .checked-detail{padding:0 10px;border-top:1px solid var(--line)}
 .notice-checked.notice-unread{background:#a91e32;border-color:#c6374b;color:#fff}
@@ -3214,7 +3214,7 @@ function noticeCopyText(x){
 }
 function checkedNoticeCard(x,html,title,category,preview,showCount=false,rank=null){
   const mine=seenNotice(x);
-  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${rank?.belt?beltSvg(rank.belt,28):''}${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span>${!isOwnerNotice(x)&&hasNoticeReply(x)?`<span style="display:block;color:var(--ok);font-weight:800;font-size:.84rem;margin-top:4px">💬 답장 완료 · ${esc(noticeReplyWriter(x))}</span>`:''}</div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><button type="button" class="notice-copy" data-ncopy="${esc(x.id)}" aria-label="${esc(title)} 알림 복사">복사</button><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${rank?.belt?beltSvg(rank.belt,28):''}${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span>${!isOwnerNotice(x)&&hasNoticeReply(x)?`<span style="display:block;color:var(--ok);font-weight:800;font-size:.84rem;margin-top:4px">💬 답장 완료 · ${esc(noticeReplyWriter(x))}</span>`:''}</div><button type="button" class="notice-copy" data-ncopy="${esc(x.id)}" aria-label="${esc(title)} 알림 복사">복사</button><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
   return card;
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
