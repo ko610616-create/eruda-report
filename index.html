@@ -154,6 +154,7 @@ main{padding:18px 16px 104px}
 .notice-checked .checked-preview{display:block;color:var(--muted);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
 .notice-checked .checked-mark{font-size:.72rem;color:var(--ok);white-space:nowrap;font-weight:700}
 .notice-checked .checked-arrow{font-size:1.2rem;line-height:1;color:var(--muted)}
+.notice-copy{flex-shrink:0;min-width:48px;min-height:44px;padding:0 10px;border:1px solid currentColor;border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:.8rem;font-weight:800;cursor:pointer}
 .notice-checked[open] .checked-arrow{transform:rotate(90deg)}
 .notice-checked .checked-detail{padding:0 10px;border-top:1px solid var(--line)}
 .notice-checked.notice-unread{background:#a91e32;border-color:#c6374b;color:#fff}
@@ -2791,7 +2792,7 @@ async function myNotices(key,box,mode='sent',visible=20,targetId=''){
     if(fresh&&targetId&&!focused){focused=true;const el=[...box.querySelectorAll('[data-parent-notice-id]')].find(x=>x.dataset.parentNoticeId===targetId);if(el)focusPushCard(el);else toast('해당 답장이 없거나 삭제되었어요.')}
     box.querySelectorAll('[data-parent-notice-delete]').forEach(b=>b.onclick=async()=>{
       const n=list.find(x=>x.id===b.dataset.parentNoticeDelete);if(deleting||!fresh||!current()||!canDelete||!n||n.key!==key)return;
-      if(!confirm('보낸 알림을 삭제할까요?\\n이미 지도진이 확인했거나 답장한 경우에도 도장 알림함과 답장 내역에서 함께 사라집니다. 이미 전달된 푸시나 확인한 내용은 회수할 수 없습니다.'))return;
+      if(!confirm('보낸 알림을 삭제할까요?\n이미 지도진이 확인했거나 답장한 경우에도 도장 알림함과 답장 내역에서 함께 사라집니다. 이미 전달된 푸시나 확인한 내용은 회수할 수 없습니다.'))return;
       if(!current())return;deleting=true;box.querySelectorAll('[data-parent-notice-delete]').forEach(x=>x.disabled=true);
       try{await F.runTransaction(db,async tx=>{if(!current()||!parentNoticeOwnKey(key,account,S.user?.email))throw Error('로그인 상태가 변경되었어요.');const ref=F.doc(db,'notices',n.id),snap=await tx.get(ref);if(!snap.exists())return;const d=snap.data();if(d.key!==key||!NOTICE_TYPES.includes(d.type)||d.createdAt!==n.createdAt||d.date!==n.date||d.memo!==n.memo)throw Error('알림이 변경되었어요. 새로고침 후 다시 시도해 주세요.');tx.delete(ref)});if(current()){toast('보낸 알림을 삭제했어요');await myNotices(key,box,mode,visible)}}
       catch(e){if(current())toast('삭제하지 못했어요. '+why(e))}
@@ -3207,9 +3208,13 @@ function noticePeopleSheet(id){
 function resetNoticeDelete(){}
 function noticeDeleteActive(){return false}
 function noticeDeleteToolbar(){return ''}
+function noticeCopyText(x){
+  const staff=isOwnerNotice(x),parts=staffNoteParts(x.memo),title=staff?(parts.label||'지도진 공지·전달사항'):[x.name,x.type].filter(Boolean).join(' · ');
+  return [title,validNoticeDate(x.date)?'일정: '+dayLabel(x.date):'',staff?parts.body:String(x.memo||'')].map(t=>t.trim()).filter(Boolean).join('\n');
+}
 function checkedNoticeCard(x,html,title,category,preview,showCount=false,rank=null){
   const mine=seenNotice(x);
-  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${rank?.belt?beltSvg(rank.belt,28):''}${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span>${!isOwnerNotice(x)&&hasNoticeReply(x)?`<span style="display:block;color:var(--ok);font-weight:800;font-size:.84rem;margin-top:4px">💬 답장 완료 · ${esc(noticeReplyWriter(x))}</span>`:''}</div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
+  const card=`<details class="notice-checked${mine?'':' notice-unread'}" data-notice-card="${esc(x.id)}" data-notice-seen="${mine?'1':'0'}"><summary><div class="checked-title"><div class="checked-name">${rank?.belt?beltSvg(rank.belt,28):''}${esc(title)}${category?' · '+esc(category):''}</div><span class="checked-preview">${esc(String(preview||'').replace(/\s+/g,' ').trim())}</span>${!isOwnerNotice(x)&&hasNoticeReply(x)?`<span style="display:block;color:var(--ok);font-weight:800;font-size:.84rem;margin-top:4px">💬 답장 완료 · ${esc(noticeReplyWriter(x))}</span>`:''}</div><span class="checked-mark">${mine?'✓ 확인함':'미확인'}${showCount?' · '+noticeReaders(x).who.length+'명':''}</span><button type="button" class="notice-copy" data-ncopy="${esc(x.id)}" aria-label="${esc(title)} 알림 복사">복사</button><span class="checked-arrow" aria-hidden="true">›</span></summary><div class="checked-detail">${html}</div></details>`;
   return card;
 }
 function staffNoticeRow(x){const {who,eligible,yes,no}=noticeReaders(x),own=noticeAuthor(x)===myId(),mine=seenNotice(x);
@@ -3284,6 +3289,8 @@ document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user|
   if(e.target.closest('#ownerGeneralNotice')){if(masterAllowed())ownerNoticeSheet('general');return}
   if(e.target.closest('#staffDirectNotice')){if(canWriteNotice())ownerNoticeSheet('direct');return}
   if(e.target.closest('#ownerNoticeWrite')){if(canWriteNotice())ownerNoticeSheet();return}
+  const copy=e.target.closest('[data-ncopy]');if(copy){e.preventDefault();const n=(S.notices||[]).find(x=>x.id===copy.dataset.ncopy);if(!n)return;const text=noticeCopyText(n);
+    try{await navigator.clipboard.writeText(text);toast('알림을 복사했어요')}catch{sheet(`<h3>길게 눌러 복사해 주세요</h3><textarea readonly style="min-height:180px">${esc(text)}</textarea>`)}return}
   const reply=e.target.closest('[data-nreply]');if(reply){parentNoticeReplySheet(reply.dataset.nreply);return}
   const edit=e.target.closest('[data-nedit]');if(edit){editStaffNotice(edit.dataset.nedit);return}
   const people=e.target.closest('[data-npeople]');if(people){noticePeopleSheet(people.dataset.npeople);return}
