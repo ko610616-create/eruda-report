@@ -1,0 +1,2302 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f5f8">
+<title>이루다 차량운행</title>
+<meta name="description" content="경희대 이루다 태권도 사범님 전용 실시간 차량운행·탑승 체크">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="shuttle.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="이루다 차량운행">
+<style>
+/*
+  세 가지 후보:
+  1. 흰색 종이 출석부와 볼펜
+  2. 어두운 체육관 매트 보드
+  3. 광고 없는 선명한 통학차량 배차 보드 (노란 포인트 + 맑은 화이트/슬레이트)
+
+  선택: #3 기존 '출석 체크' 앱의 익숙한 구성을 살리되, 광고를 싹 없애고 '시간대별 일괄 탑승'과 '오늘만 1탭 시간변경'에 최적화한 배차 보드.
+  바탕: 눈부심 적은 쿨 그레이(#F2F5F8), 다크모드 대응.
+  배치: 상단 날짜·그룹·일일메모 → 시간대 상태 카운터(가로 스크롤, 누르면 필터 + 일괄탑승) → 검색 → 원생 카드(왼쪽 이름/메모, 가운데 시간칩=1탭변경, 오른쪽 안탐/탑승 1탭) → 하단 고정 탭(운행/명단추가/복사).
+*/
+
+:root {
+  --bg: #f2f5f8;
+  --surface: #ffffff;
+  --surface-2: #e9eef3;
+  --line: #d6dde6;
+  --text: #111827;
+  --muted: #526071;
+  --accent: #0284c7;
+  --accent-bg: #e0f2fe;
+  --yellow: #facc15;
+  --yellow-ink: #1c1917;
+  --green: #059669;
+  --green-bg: #dcfce7;
+  --red: #dc2626;
+  --red-bg: #fee2e2;
+  --amber: #b45309;
+  --amber-bg: #fef3c7;
+  --purple: #6d28d9;
+  --purple-bg: #ede9fe;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11151b;
+    --surface: #1b212b;
+    --surface-2: #242c39;
+    --line: #323c4c;
+    --text: #f3f6fa;
+    --muted: #a2b0c2;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.16);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.16);
+    --red: #fb7185;
+    --red-bg: rgba(251, 113, 133, 0.18);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.16);
+    --purple: #c4b5fd;
+    --purple-bg: rgba(167, 139, 250, 0.18);
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Pretendard, system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  min-height: 100%;
+}
+
+body {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom));
+}
+
+.app {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 10px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Top Bar */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 11px 12px;
+  min-width: 0;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.group-seg {
+  display: inline-flex;
+  background: var(--surface-2);
+  padding: 3px;
+  border-radius: 11px;
+  gap: 2px;
+}
+
+.group-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.group-btn.active {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.date-arrow {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 800;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.date-mid {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-2);
+  border-radius: 11px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.date-mid input[type="date"] {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.day-pill {
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 7px;
+}
+
+/* Daily memo */
+.memo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memo-row input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 36px;
+  outline: none;
+}
+
+.memo-row input::placeholder {
+  color: var(--muted);
+}
+
+/* Time-slot status strip (just like their app!) */
+.slot-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  min-width: 0;
+}
+.slot-strip::-webkit-scrollbar { display: none; }
+
+.slot-tile {
+  flex: 0 0 auto;
+  min-width: 68px;
+  appearance: none;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: transform 0.08s ease;
+}
+
+.slot-tile:active { transform: scale(0.95); }
+.slot-tile.active { border-color: var(--text); }
+
+.slot-tile.c-done { background: var(--green-bg); color: var(--green); }
+.slot-tile.c-absent { background: var(--red-bg); color: var(--red); }
+.slot-tile.c-blue { background: var(--accent-bg); color: var(--accent); }
+.slot-tile.c-amber { background: var(--amber-bg); color: var(--amber); }
+.slot-tile.c-purple { background: var(--purple-bg); color: var(--purple); }
+
+.slot-tile .st-lbl { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.slot-tile .st-num { font-family: "JetBrains Mono", monospace; font-size: 19px; font-weight: 800; line-height: 1.1; }
+
+/* Batch bar */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.btn:active { transform: scale(0.97); }
+.btn-go { background: var(--green); border-color: var(--green); color: #052e16; }
+.btn-yellow { background: var(--yellow); border-color: var(--yellow); color: var(--yellow-ink); }
+.btn-red { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+
+.search-box {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+/* Student row */
+.student-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.s-card {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s-card.is-done {
+  background: var(--green-bg);
+  border-color: var(--green);
+}
+
+.s-card.is-absent {
+  background: var(--red-bg);
+  border-color: var(--red);
+  opacity: 0.78;
+}
+
+.s-main {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 4px 2px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.s-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.s-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.tag.changed {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.s-memo {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.time-chip {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1.5px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 44px;
+  min-width: 60px;
+  padding: 0 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.time-chip.changed {
+  border-color: #ca8a04;
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.act-btn {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.s-card.is-done .act-ride { background: var(--green); border-color: var(--green); color: #052e16; }
+.s-card.is-absent .act-abs { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* Bottom sheet for 1-tap time override */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 60;
+}
+
+.sheet-backdrop.show { display: flex; }
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sheet h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.t-opt {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  min-height: 48px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.t-opt.active {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.t-opt.red {
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* Manage view */
+.manage-view {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.manage-view.show { display: flex; }
+
+textarea.bulk-box {
+  width: 100%;
+  min-height: 110px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.field-row input, .field-row select {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+/* Fixed bottom nav */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 7px 12px calc(9px + env(safe-area-inset-bottom));
+  z-index: 40;
+}
+
+.bottom-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.nav-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 46px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.nav-btn.active {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 16px);
+  background: #111827;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 80;
+  white-space: nowrap;
+}
+
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.search-row .search-box {
+  flex: 1;
+  min-width: 0;
+}
+.view-toggle {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.view-toggle.is-time {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.slot-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 4px;
+}
+.slot-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px 2px;
+}
+.slot-group-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.slot-group-title {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.slot-group-cnt {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.slot-batch-btn {
+  appearance: none;
+  border: 1px solid var(--green);
+  background: var(--green-bg);
+  color: var(--green);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.slot-group.is-off {
+  opacity: 0.72;
+}
+
+/* ===== shuttle.html additions: 로그인 게이트 · 동기화 상태 · 학부모 알림 ===== */
+[hidden] { display: none !important; }
+
+.auth-gate { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); overflow: auto; }
+.auth-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px 18px; display: flex; flex-direction: column; gap: 10px; }
+.auth-brand { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 4px; text-align: center; }
+.auth-brand img { width: 64px; height: 64px; border-radius: 16px; }
+.auth-brand h1 { margin: 0; font-family: 'Do Hyeon', Pretendard, sans-serif; font-size: 24px; letter-spacing: -0.01em; }
+.auth-brand p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.auth-card label { font-size: 13px; font-weight: 800; color: var(--muted); }
+.auth-card input { min-height: 48px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 12px; padding: 0 12px; font-family: inherit; font-size: 16px; }
+.auth-card .btn { min-height: 48px; font-size: 15px; }
+.auth-note { font-size: 12px; line-height: 1.55; color: var(--muted); }
+.auth-msg { font-size: 13px; font-weight: 700; color: var(--red); min-height: 18px; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .btn-primary { color: #05202e; } }
+
+.sync-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); min-width: 0; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.sync-dot.ok { background: var(--green); }
+.sync-dot.warn { background: var(--amber); }
+.sync-text { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sync-user { margin-left: auto; white-space: nowrap; font-weight: 800; color: var(--text); }
+.sync-logout { appearance: none; border: none; background: none; color: var(--accent); font-family: inherit; font-size: 12px; font-weight: 800; padding: 4px 2px; cursor: pointer; flex: none; min-height: 28px; }
+
+.notice-card { display: flex; flex-direction: column; gap: 6px; border-color: #f0b429; }
+.notice-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notice-title { font-size: 14px; font-weight: 900; }
+.notice-cnt { display: inline-block; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: 12px; margin-left: 5px; }
+.notice-hint { font-size: 11px; color: var(--muted); font-weight: 700; }
+.notice-list { display: flex; flex-direction: column; gap: 6px; }
+.notice-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; line-height: 1.4; }
+.notice-who { font-weight: 800; }
+.notice-memo { flex-basis: 100%; font-size: 12px; color: var(--text); opacity: 0.85; white-space: pre-wrap; word-break: break-word; }
+
+.ntag { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.ntag-red { background: var(--red-bg); color: var(--red); }
+.ntag-amber { background: var(--amber-bg); color: var(--amber); }
+.ntag-purple { background: var(--purple-bg); color: var(--purple); }
+.ntag-blue { background: var(--accent-bg); color: var(--accent); }
+.ntag-gray { background: var(--surface-2); color: var(--muted); }
+
+.s-card.has-notice:not(.is-done):not(.is-absent) { border-color: #f0b429; }
+.s-notice { font-size: 12px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div id="authGate" class="auth-gate" aria-live="polite">
+  <div id="authCard" class="auth-card">
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>이루다 차량운행</h1>
+      <p>불러오는 중…</p>
+    </div>
+  </div>
+</div>
+
+<div id="appRoot" hidden>
+<div class="app">
+  <!-- Header -->
+  <section class="card">
+    <div class="top-bar">
+      <div style="font-family:'Do Hyeon',Pretendard,sans-serif; font-size:21px;">이루다 차량운행</div>
+      <div class="group-seg">
+        <button id="grpShuttle" class="group-btn active" type="button">차량운행</button>
+        <button id="grpVacation" class="group-btn" type="button">방학</button>
+      </div>
+    </div>
+    <div class="sync-row">
+      <span id="syncDot" class="sync-dot"></span>
+      <span id="syncText" class="sync-text">연결 중…</span>
+      <span id="syncUser" class="sync-user"></span>
+      <button id="logoutBtn" class="sync-logout" type="button">로그아웃</button>
+    </div>
+    <div class="date-nav">
+      <button id="prevDay" class="date-arrow" type="button" aria-label="이전 날짜">‹</button>
+      <div class="date-mid">
+        <input id="dateInput" type="date" aria-label="날짜">
+        <span id="dayPill" class="day-pill">월</span>
+      </div>
+      <button id="nextDay" class="date-arrow" type="button" aria-label="다음 날짜">›</button>
+    </div>
+  </section>
+
+  <!-- Daily memo -->
+  <section class="card memo-row">
+    <span style="font-size:13px; font-weight:800; white-space:nowrap;">일일 메모</span>
+    <input id="memoInput" type="text" placeholder="예: 3:10 김다윤 오늘은 3:40에 탑승">
+  </section>
+
+  <!-- Parent notices for the selected date (from Firestore notices) -->
+  <section class="card notice-card" id="noticeCard" hidden>
+    <div class="notice-head">
+      <div class="notice-title">📩 학부모 알림<span id="noticeCnt" class="notice-cnt">0</span></div>
+      <span class="notice-hint">탑승 체크는 직접</span>
+    </div>
+    <div id="noticeList" class="notice-list"></div>
+  </section>
+
+  <!-- MAIN CHECK VIEW -->
+  <div id="checkView" style="display:flex; flex-direction:column; gap:10px; min-width:0;">
+    <section class="card">
+      <div id="slotStrip" class="slot-strip"></div>
+      <div class="batch-bar">
+        <button id="batchRideBtn" class="btn btn-go" type="button" style="flex:1;">이 시간대 전원 탑승</button>
+        <button id="batchResetBtn" class="btn" type="button">필터 초기화</button>
+      </div>
+    </section>
+
+    <div class="search-row">
+      <input id="searchInput" class="search-box" type="search" placeholder="이름·정류장·메모 빠르게 검색">
+      <button id="viewModeBtn" class="view-toggle is-time" type="button">시간별</button>
+    </div>
+
+    <div style="font-size:12px; color:var(--muted); padding:0 4px;">
+      이름 누르면 <b>탑승/대기</b> · <b>시간 버튼</b> 누르면 오늘만 시간변경 · <b>안탐</b> 바로 체크
+    </div>
+
+    <div id="studentList" class="student-list"></div>
+  </div>
+
+  <!-- MANAGE VIEW -->
+  <section id="manageView" class="manage-view">
+    <div class="card" style="display:flex; flex-direction:column; gap:9px;">
+      <div style="font-size:15px; font-weight:800;">원생 1명 추가</div>
+      <div class="field-row">
+        <input id="addName" type="text" placeholder="예: 1김다윤">
+        <input id="addTag" type="text" placeholder="구분 (늘봄/돌봄/선경)">
+      </div>
+      <div class="field-row">
+        <input id="addSched" type="text" placeholder="기본시간 (예: 월금 2:40 화수목 3:40)">
+        <input id="addMemo" type="text" placeholder="메모 (선택)">
+      </div>
+      <button id="addOneBtn" class="btn btn-yellow" type="button">명단에 추가</button>
+    </div>
+
+    <div class="card" style="display:flex; flex-direction:column; gap:8px;">
+      <div style="font-size:15px; font-weight:800;">한 번에 붙여넣기 (56명 바로 등록!)</div>
+      <div style="font-size:12px; color:var(--muted);">기존 앱처럼 한 줄에 한 명씩 적어 붙여넣으면 요일별 시간을 자동으로 읽어옵니다.</div>
+      <textarea id="bulkInput" class="bulk-box" placeholder="예:
+1김다윤 늘봄 월금 2:40 화수목 3:40
+1김시우 돌봄 3:45
+2권지윤 화목5 금4"></textarea>
+      <button id="bulkAddBtn" class="btn btn-go" type="button">줄별로 한꺼번에 추가</button>
+    </div>
+
+    <div class="card" style="display:flex; flex-direction:column; gap:7px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:15px; font-weight:800;">등록된 명단 (<span id="totalCnt">0</span>명)</span>
+        <button id="todayResetBtn" class="btn btn-red" type="button" style="min-height:36px; font-size:12px;">오늘 체크 비우기</button>
+      </div>
+      <div id="manageList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 1-tap Time Override Bottom Sheet -->
+<div id="timeSheet" class="sheet-backdrop">
+  <div class="sheet">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h3 id="sheetTitle">시간 변경 (오늘만)</h3>
+      <button id="sheetClose" class="btn" type="button" style="min-height:38px; padding:0 12px;">닫기</button>
+    </div>
+    <div id="sheetGrid" class="chip-grid"></div>
+    <div style="display:flex; gap:8px;">
+      <button id="sheetRestore" class="btn" type="button" style="flex:1;">원래 시간으로</button>
+      <button id="sheetAbsent" class="btn btn-red" type="button" style="flex:1;">오늘 안탐</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Nav -->
+<div id="copySheet" class="sheet-backdrop">
+  <div class="sheet">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h3>오늘 운행 요약 (길게 눌러 복사)</h3>
+      <button id="copyClose" class="btn" type="button" style="min-height:38px; padding:0 12px;">닫기</button>
+    </div>
+    <textarea id="copyText" class="bulk-box" readonly style="min-height:140px; user-select:text;"></textarea>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <div class="bottom-inner">
+    <button id="tabCheck" class="nav-btn active" type="button">출석 체크</button>
+    <button id="tabCopy" class="nav-btn" type="button">오늘 복사</button>
+    <button id="tabManage" class="nav-btn" type="button">명단 편집</button>
+  </div>
+</nav>
+
+<div id="toast" class="toast"></div>
+</div><!-- /appRoot -->
+
+<script type="module">
+// =========================================================================
+// 이루다 차량운행 (shuttle.html) — 사범님 전용 실시간 차량 배차·탑승 체크
+// · UI/UX·명단·시간표 규칙: Pickle 미니앱 'eruda-shuttle' 그대로
+// · 로그인: eruda-report/index.html 의 Firebase Auth(지도진 아이디/비밀번호) 그대로
+// · 실시간 동기화: Firestore 컬렉션 shuttleBoard (onSnapshot)
+// · 학부모 알림: 기존 Firestore notices 컬렉션(결석·지각·조퇴·시간 변경·차량 변동·기타)
+// =========================================================================
+
+// ① Firebase 설정 (eruda-report/index.html 과 동일)
+const firebaseConfig = {
+  apiKey: "AIzaSyCEhu7K1x0FabJUjtQnvW7csKM0DrIcWmY",
+  authDomain: "eruda-report.firebaseapp.com",
+  projectId: "eruda-report",
+  storageBucket: "eruda-report.firebasestorage.app",
+  messagingSenderId: "54830261108",
+  appId: "1:54830261108:web:c37512030fe589bbef8221"
+};
+const FB_VERSION = "10.12.2";
+const OWNER_EMAIL = 'ko610616@gmail.com';   // eruda-report 규칙의 isOwner() 이메일
+const STAFF_DOMAIN = 'staff.example.com';    // eruda-report 지도진 아이디 → 이메일 변환
+const BOARD_COLLECTION = 'shuttleBoard';     // 차량운행 동기화 컬렉션(신규)
+const NOTICE_TYPES = ['결석', '지각', '조퇴', '시간 변경', '차량 변동', '기타'];
+const GRP_CODE = { '차량운행': 'shuttle', '방학': 'vacation' };
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cloneRoster = (list) => list.map(s => Object.assign({}, s));
+
+// 지도진 로그인 아이디 → Firebase 이메일 (index.html 과 동일 규칙)
+const staffLoginAlias = v => { const s = String(v).normalize('NFKC').trim(); return s === '실장님' ? '김경옥' : s; };
+const staffEmail = v => {
+  const s = staffLoginAlias(v).toLowerCase();
+  if (s.includes('@')) return s;
+  return (/^[a-z0-9._-]*$/.test(s) ? s : 'x--' + [...new TextEncoder().encode(s)].map(n => n.toString(16).padStart(2, '0')).join('')) + '@' + STAFF_DOMAIN;
+};
+const staffDisplay = n => /^(김경옥|원장님|원장|실장님|상담실장)$/.test(String(n || '').trim()) ? '상담실장님' : String(n || '').trim();
+const staffLabel = n => {
+  const t = staffDisplay(n);
+  if (!t) return '';
+  if (/^(큰사범님|상담실장님)$/.test(t)) return t;
+  return /사범$/.test(t) ? t : t + ' 사범님';
+};
+
+// 테마 색 (다크 모드)
+try {
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = '#11151b';
+  }
+} catch (e) {}
+
+// ---------- Firebase SDK (index.html 과 같은 10.12.2) ----------
+// >>> FIREBASE-BEGIN
+let app, auth, db, A, F;
+try {
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-app.js`);
+  A = await import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-auth.js`);
+  F = await import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-firestore.js`);
+  app = initializeApp(firebaseConfig);
+  auth = A.getAuth(app);
+  db = F.getFirestore(app);
+} catch (e) {
+  console.error(e);
+  renderFatal();
+  throw e;
+}
+// <<< FIREBASE-END
+
+// =========================================================================
+// 순수 로직 (DOM·Firebase 없이 동작) — 미니앱 eruda-shuttle 과 동일 규칙
+// =========================================================================
+// >>> PURE-LOGIC-BEGIN
+const DAYS_KR = ['일', '월', '화', '수', '목', '금', '토'];
+const TIME_SLOTS = ['12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '4시부', '뮤엠', '선경', '신구대', '레미안상가'];
+
+const SLOT_LABELS = {
+  '12:40': '12:40 (4교시)',
+  '1:40': '1:40 (5교시)',
+  '2:30': '2:30 (6교시·2:20~40)',
+  '3:10': '3:10 (방과후)',
+  '3:30': '3:30 (신봄·세은금)',
+  '3:40': '3:40 (돌봄)',
+  '3:45': '3:45 (채아 화수)',
+  '오늘없음': '오늘 안 타는 날'
+};
+
+function defaultSchoolSlot(student, dowChar) {
+  if (!student || dowChar === '토' || dowChar === '일') return '오늘없음';
+  if (student.tag === '돌봄') return '3:40';
+  if (student.tag === '늘봄') {
+    return (dowChar === '월' || dowChar === '금') ? '2:30' : '3:10';
+  }
+  const gm = (student.name || '').match(/^([1-6])(?=[가-힣])/);
+  if (!gm) return null; // kindergarten / place-based students untouched
+  const g = Number(gm[1]);
+  if (g >= 1 && g <= 2) {
+    return (dowChar === '월' || dowChar === '금') ? '12:40' : '1:40';
+  }
+  if (g === 3) {
+    return '1:40';
+  }
+  if (g === 4) {
+    return dowChar === '화' ? '2:30' : '1:40';
+  }
+  return null;
+}
+
+function mapToRunTime(slot, student, dowChar) {
+  if (!slot) return slot;
+  if (slot === '4교시') return '12:40';
+  if (slot === '5교시') return '1:40';
+  if (slot === '6교시' || slot === '2:20' || slot === '2:40') return '2:30';
+  if (slot === '방과후') return '3:10';
+  if (slot === '집') return '3:30';
+  if (slot === '돌봄') return '3:40';
+  if (slot === '3:20') return '3:40';
+  if (slot === '3단지후문') return '3:45';
+  if (slot === '지정없음' || slot === '미지정') {
+    const fb = defaultSchoolSlot(student, dowChar);
+    if (fb) return fb;
+  }
+  return slot;
+}
+
+// 56명 차량운행 명단 (미니앱 eruda-shuttle INITIAL_ROSTER 그대로, 2026-12-21 확인)
+const INITIAL_ROSTER = [
+  { id: 'r1', name: '1김다윤', tag: '돌봄', sched: '월금 2:40 화수목 3:40', memo: '' },
+  { id: 'r2', name: '1김시우', tag: '돌봄', sched: '3:45', memo: '' },
+  { id: 'r3', name: '1김은정', tag: '돌봄', sched: '월금 2:30 화수목 3:40', memo: '' },
+  { id: 'r4', name: '1김지은', tag: '', sched: '월화수금 3:45', memo: '' },
+  { id: 'r5', name: '1박승주', tag: '', sched: '2:45', memo: '' },
+  { id: 'r6', name: '1오하빈', tag: '', sched: '화 3:10', memo: '' },
+  { id: 'r7', name: '1이주한', tag: '돌봄', sched: '월화목 뮤엠', memo: '' },
+  { id: 'r8', name: '1이한선', tag: '', sched: '월금 2:40 화수목 3:10', memo: '' },
+  { id: 'r9', name: '1황우연', tag: '돌봄', sched: '화목', memo: '' },
+  { id: 'r10', name: '2권민채', tag: '', sched: '월금 2:20', memo: '' },
+  { id: 'r11', name: '2권지윤', tag: '', sched: '화목 5교시 금 4교시', memo: '' },
+  { id: 'r12', name: '2김다경', tag: '', sched: '수 5교시', memo: '' },
+  { id: 'r13', name: '2김도경', tag: '', sched: '월금 2:40 화수목 3:45', memo: '' },
+  { id: 'r14', name: '2김도현', tag: '', sched: '화 5교시 수 3:10', memo: '' },
+  { id: 'r15', name: '2김은호', tag: '', sched: '월금 2:40 화수목 5교시', memo: '' },
+  { id: 'r16', name: '2김태현', tag: '', sched: '화 5교시 수 3:10', memo: '' },
+  { id: 'r17', name: '2박찬우', tag: '', sched: '수 3:10 화목 5교시 월금x', memo: '' },
+  { id: 'r18', name: '2손민혁', tag: '', sched: '월 2:40 나머지 3:40 목x', memo: '' },
+  { id: 'r19', name: '2신비', tag: '', sched: '3:20 월금 2:40', memo: '' },
+  { id: 'r20', name: '2이도윤', tag: '', sched: '3:20 목 2:40', memo: '' },
+  { id: 'r21', name: '2이세준', tag: '', sched: '월금 2:40 화수목 3:40', memo: '' },
+  { id: 'r22', name: '2이예인', tag: '', sched: '3:20 월금 2:40', memo: '' },
+  { id: 'r23', name: '2최미소', tag: '늘봄', sched: '월금 2:30 화수목 3:10', memo: '' },
+  { id: 'r24', name: '2최은찬', tag: '', sched: '월금 4교시 나머지 5교시', memo: '월~금 레미안상가' },
+  { id: 'r25', name: '2하연서', tag: '', sched: '월금 2:45', memo: '' },
+  { id: 'r26', name: '3양지우', tag: '', sched: '월수 5교시 목 3:10', memo: '' },
+  { id: 'r27', name: '3김시아', tag: '', sched: '월수목금', memo: '' },
+  { id: 'r28', name: '3박기훈', tag: '', sched: '월 5교시', memo: '' },
+  { id: 'r29', name: '3우민서', tag: '', sched: '월수금 3:40 화 6교시', memo: '' },
+  { id: 'r30', name: '3이시현', tag: '', sched: '화 6교시 목 2:20', memo: '' },
+  { id: 'r31', name: '3이유진', tag: '', sched: '목 5교시', memo: '' },
+  { id: 'r32', name: '3이지안', tag: '', sched: '금만', memo: '' },
+  { id: 'r33', name: '3함지우', tag: '', sched: '월 3:40 목 5교시', memo: '' },
+  { id: 'r34', name: '4김민기', tag: '', sched: '화 6교시 나머지 5교시', memo: '' },
+  { id: 'r35', name: '4김보겸', tag: '', sched: '월금 3:10 수 6교시 목 5교시', memo: '월금 방과후' },
+  { id: 'r36', name: '4심지환', tag: '', sched: '화 6교시 나머지 5교시', memo: '' },
+  { id: 'r37', name: '4양시온', tag: '', sched: '화 6교시 나머지 5교시 금x', memo: '' },
+  { id: 'r38', name: '김세은', tag: '', sched: '월수 선경 금 집', memo: '' },
+  { id: 'r39', name: '선경 권민지', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r40', name: '선경 권아인', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r41', name: '선경 김나온', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r42', name: '선경 김서원', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r43', name: '선경 동미서', tag: '선경', sched: '화목금 선경', memo: '' },
+  { id: 'r44', name: '선경 동현서', tag: '선경', sched: '화목금 선경', memo: '' },
+  { id: 'r45', name: '선경 박서진', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r46', name: '선경 봉하린', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r47', name: '선경 손민하', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r48', name: '선경 신이준', tag: '선경', sched: '목x 선경', memo: '' },
+  { id: 'r49', name: '선경 이서윤', tag: '선경', sched: '화x 선경', memo: '' },
+  { id: 'r50', name: '선경 황시연', tag: '선경', sched: '선경', memo: '' },
+  { id: 'r51', name: '신구대 권지호', tag: '신구대', sched: '화수 4시부', memo: '' },
+  { id: 'r52', name: '신구대 정이준', tag: '신구대', sched: '목x 신구대', memo: '' },
+  { id: 'r53', name: '신구대 정이한', tag: '신구대', sched: '신구대', memo: '' },
+  { id: 'r54', name: '신구대 최예훈', tag: '신구대', sched: '수 신구대', memo: '' },
+  { id: 'r55', name: '지혜사랑 류다인', tag: '지혜사랑', sched: '지혜사랑', memo: '' },
+  { id: 'r56', name: '하차 이채아', tag: '하차', sched: '화수 3단지후문', memo: '' }
+];
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+// 학년 자동 승급: 매년 3월 1일 새 학기 기준 (2026년 기준 학년)
+function schoolYearOf(iso) {
+  const parts = (iso || todayStr()).split('-').map(Number);
+  const y = parts[0] || 2026;
+  const m = parts[1] || 1;
+  return m >= 3 ? y : y - 1;
+}
+
+function displayName(student, iso) {
+  const raw = (student && student.name) ? student.name : '';
+  const m = raw.match(/^([1-6])(?=[가-힣])/);
+  if (!m) return raw;
+  const baseYear = (student && student.baseYear) ? student.baseYear : 2026;
+  const delta = Math.max(0, schoolYearOf(iso || todayStr()) - baseYear);
+  if (delta === 0) return raw;
+  const nextG = Number(m[1]) + delta;
+  const label = nextG <= 6 ? String(nextG) : `중${nextG - 6}`;
+  return label + raw.slice(1);
+}
+
+function shiftDate(iso, delta) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+function dayChar(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return DAYS_KR[d.getDay()];
+}
+
+function nowTime() {
+  const d = new Date();
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+function normalizeSlot(raw) {
+  if (!raw) return '';
+  let s = raw.replace(/\s+/g, '');
+  const m1 = s.match(/^(\d)시(\d{1,2})분?$/);
+  if (m1) return `${m1[1]}:${m1[2].padStart(2, '0')}`;
+  const m2 = s.match(/^(\d):(\d{2})$/);
+  if (m2) {
+    const t = `${m2[1]}:${m2[2]}`;
+    return (t === '2:20' || t === '2:40') ? '2:30' : t;
+  }
+  const m3 = s.match(/^([4-6])$/);
+  if (m3) return `${m3[1]}교시`;
+  return raw;
+}
+
+// Smart schedule parser: handles "월금 2:40 화수목 3:40", "월~금 레미안상가", "목x 선경", "나머지 3:40", "금만", etc.
+function resolveDefaultSlot(sched, dowChar) {
+  if (!sched) return '미지정';
+  let text = sched.replace(/월~금/g, '월화수목금').replace(/(\d)시(\d{1,2})분?/g, '$1:$2');
+  const isWeekend = (dowChar === '토' || dowChar === '일');
+
+  // 1) Check exclusion rules like "목x", "월금x"
+  const exclRe = /([월화수목금토일]+)\s*[xX]/g;
+  let ex;
+  let excludedDays = '';
+  while ((ex = exclRe.exec(text)) !== null) {
+    excludedDays += ex[1];
+  }
+  if (excludedDays.includes(dowChar)) return '오늘없음';
+  // Remove exclusion tokens before matching positive day rules
+  const stripped = text.replace(/([월화수목금토일]+)\s*[xX]/g, '').trim();
+
+  // 2) "금만" style rules
+  const onlyM = stripped.match(/([월화수목금토일]+)만/);
+  if (onlyM) {
+    if (!onlyM[1].includes(dowChar)) return '오늘없음';
+    const afterOnly = stripped.replace(/[월화수목금토일]+만/, '').trim();
+    if (!afterOnly || afterOnly === '탐') return '지정없음';
+    return normalizeSlot(afterOnly);
+  }
+
+  // 3) Check "나머지 <slot>" fallback
+  // (주의: '3단지후문' 처럼 숫자로 시작하는 이름은 맨 앞에 두어야 '\d' 단독으로 잘리지 않는다)
+  const restM = stripped.match(/나머지\s*(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교]))/);
+  const strippedNoRest = stripped.replace(/나머지\s*\S+/g, '').trim();
+
+  // 4) Match day-specific pairs
+  const re = /([월화수목금토일]+)\s*(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교시]))?/g;
+  let matchedAnyDay = false;
+  let m;
+  while ((m = re.exec(strippedNoRest)) !== null) {
+    matchedAnyDay = true;
+    if (m[1].includes(dowChar)) {
+      if (m[2]) return normalizeSlot(m[2]);
+      return '지정없음';
+    }
+  }
+  if (restM && !isWeekend) return normalizeSlot(restM[1]);
+  // Leading standalone default time before day overrides, e.g. '3:20 월금 2:40' -> 화수목 3:20
+  const standaloneLeadM = strippedNoRest.match(/^(\d:\d{2})(?=\s+[월화수목금토일]+)/);
+  if (standaloneLeadM && !isWeekend) return normalizeSlot(standaloneLeadM[1]);
+  if (matchedAnyDay) return '오늘없음';
+
+  // 5) No day-specific rule -> match general slot (skip weekends for plain slots)
+  const single = stripped.match(/(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집)/);
+  if (single) return isWeekend ? '오늘없음' : normalizeSlot(single[1]);
+  return excludedDays ? '지정없음' : '미지정';
+}
+
+function parseBulkLine(line, baseYear) {
+  const clean = line.trim();
+  if (!clean) return null;
+  const parts = clean.split(/\s+/);
+  const name = parts[0];
+  let tag = '';
+  const rest = [];
+  for (let i = 1; i < parts.length; i++) {
+    if (['늘봄', '돌봄', '선경', '신구대'].includes(parts[i]) && !tag) tag = parts[i];
+    else rest.push(parts[i]);
+  }
+  const item = {
+    id: 'r' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+    name, tag, sched: rest.join(' '), memo: ''
+  };
+  if (baseYear) item.baseYear = baseYear;
+  return item;
+}
+
+// ---- 학부모 알림(notices) ↔ 명단 이름 맞추기 ----
+// 명단: '1김다윤', '선경 권민지', '하차 이채아' / 알림 name: '김다윤', '권민지', '이채아' 등
+function nameKeys(raw) {
+  const n = String(raw || '').normalize('NFKC').replace(/\s+/g, '');
+  const keys = [];
+  const add = k => { if (k && !keys.includes(k)) keys.push(k); };
+  add(n);
+  const noGrade = n.replace(/^(?:[1-6]|중[1-3])(?=[가-힣])/, '');
+  add(noGrade);
+  add(noGrade.replace(/^(?:늘봄|돌봄|선경|신구대|지혜사랑|하차)/, ''));
+  return keys;
+}
+
+function noticeMatchesStudent(student, notice) {
+  if (!student || !notice) return false;
+  const nk = nameKeys(notice.name);
+  if (!nk.length) return false;
+  const sk = nameKeys(student.name);
+  return nk.some(k => sk.includes(k));
+}
+
+function noticesForStudent(student, rows) {
+  return (rows || []).filter(n => noticeMatchesStudent(student, n));
+}
+
+function noticeBadgeText(type) {
+  if (type === '결석') return '결석 접수됨';
+  if (type === '지각') return '지각 접수됨';
+  if (type === '조퇴') return '조퇴 접수됨';
+  if (type === '시간 변경') return '시간 변경 알림';
+  if (type === '차량 변동') return '차량 변동 알림';
+  return '기타 알림';
+}
+
+function noticeTagClass(type) {
+  if (type === '결석') return 'ntag-red';
+  if (type === '지각' || type === '조퇴') return 'ntag-amber';
+  if (type === '시간 변경') return 'ntag-blue';
+  if (type === '차량 변동') return 'ntag-purple';
+  return 'ntag-gray';
+}
+
+function normalizeRec(r) {
+  const s = r && (r.status === 'done' || r.status === 'absent') ? r.status : 'wait';
+  return {
+    status: s,
+    timeOverride: r && typeof r.timeOverride === 'string' ? r.timeOverride : '',
+    at: r && typeof r.at === 'string' ? r.at : ''
+  };
+}
+
+function sanitizeRoster(list) {
+  const out = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach((x, i) => {
+    if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name.trim()) return;
+    let id = typeof x.id === 'string' && x.id ? x.id : 'r' + (i + 1) + '_' + Math.floor(Math.random() * 9999);
+    if (seen.has(id)) id = id + '_' + i;
+    seen.add(id);
+    const item = {
+      id,
+      name: x.name.slice(0, 40),
+      tag: typeof x.tag === 'string' ? x.tag.slice(0, 20) : '',
+      sched: typeof x.sched === 'string' ? x.sched.slice(0, 80) : '',
+      memo: typeof x.memo === 'string' ? x.memo.slice(0, 120) : ''
+    };
+    if (x.baseYear) item.baseYear = Number(x.baseYear) || 2026;
+    out.push(item);
+  });
+  return out;
+}
+// <<< PURE-LOGIC-END
+
+// =========================================================================
+// 상태
+// =========================================================================
+let curGroup = '차량운행';
+let curDate = todayStr();
+let curFilter = 'ALL'; // 'ALL' | 'DONE' | 'ABSENT' | slot name
+let searchQ = '';
+let viewMode = 'time';
+try {
+  const savedMode = sessionStorage.getItem('eruda_view_mode');
+  if (savedMode === 'name' || savedMode === 'time') viewMode = savedMode;
+} catch (e) {}
+let roster = [];
+let editingStudentId = null;
+
+// 동기화 상태
+let syncMode = 'connecting';   // 'connecting' | 'live' | 'local'
+let authUser = null;
+let userName = '';
+let activeUid = null;
+const rosterByGrp = { '차량운행': null, '방학': null };
+const dayStates = {};          // 'date|group' -> { recs: {id: rec}, memo: '' }
+const rosterUnsubs = {};
+let dayUnsub = null;
+let daySubKey = '';
+let noticeUnsub = null;
+let noticeSubDate = '';
+let notices = [];
+let syncMeta = { roster: '', day: '' };
+const seededRoster = {};
+let pendingMemo = null;
+let memoTimer = null;
+let authBusy = false;
+
+function rosterKey(grp) { return `eruda_v2_roster_${grp}`; }
+function recKey(date, grp, id) { return `eruda_v2_rec_${date}_${grp}_${id}`; }
+function memoKey(date, grp) { return `eruda_v2_memo_${date}_${grp}`; }
+function dkey(date, grp) { return `${date}|${grp}`; }
+function dayBucket(date, grp) { return `day|${date}|${GRP_CODE[grp]}`; }
+function recDocId(date, grp, id) { return `${date}_${GRP_CODE[grp]}_${id}`; }
+function memoDocId(date, grp) { return `${date}_${GRP_CODE[grp]}_memo`; }
+function rosterDocId(grp) { return `roster_${GRP_CODE[grp]}`; }
+function rosterBucket(grp) { return `roster|${GRP_CODE[grp]}`; }
+
+// ---------- 로컬 저장(동기화 미설정/오프라인 대체) ----------
+function loadRosterLocal(grp) {
+  try {
+    const raw = localStorage.getItem(rosterKey(grp));
+    if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) return sanitizeRoster(a); }
+  } catch (e) {}
+  return grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : [];
+}
+function saveRosterLocal(grp, list) { try { localStorage.setItem(rosterKey(grp), JSON.stringify(list)); } catch (e) {} }
+function readMemoLocal(date, grp) { try { return localStorage.getItem(memoKey(date, grp)) || ''; } catch (e) { return ''; } }
+function writeMemoLocal(date, grp, v) { try { localStorage.setItem(memoKey(date, grp), v); } catch (e) {} }
+function writeRecLocal(date, grp, id, rec) { try { localStorage.setItem(recKey(date, grp, id), JSON.stringify(rec)); } catch (e) {} }
+function removeRecLocal(date, grp, id) { try { localStorage.removeItem(recKey(date, grp, id)); } catch (e) {} }
+
+function ensureDayLocal(date, grp) {
+  const key = dkey(date, grp);
+  if (!dayStates[key]) {
+    const recs = {};
+    const list = rosterByGrp[grp] || [];
+    list.forEach(s => {
+      try {
+        const raw = localStorage.getItem(recKey(date, grp, s.id));
+        if (raw) recs[s.id] = normalizeRec(JSON.parse(raw));
+      } catch (e) {}
+    });
+    dayStates[key] = { recs, memo: readMemoLocal(date, grp) };
+  }
+  return dayStates[key];
+}
+
+function getRec(date, grp, id) {
+  const st = dayStates[dkey(date, grp)];
+  if (st && st.recs[id]) return st.recs[id];
+  return { status: 'wait', timeOverride: '', at: '' };
+}
+
+function getMemo(date, grp) {
+  const st = dayStates[dkey(date, grp)];
+  if (st) return st.memo || '';
+  return syncMode === 'local' ? readMemoLocal(date, grp) : '';
+}
+
+// ---------- 쓰기 (실시간 or 이 기기 전용) ----------
+function handleWriteError(err, label, localFallback) {
+  const code = String(err && (err.code || err.message) || '');
+  console.warn('write failed', label, code, err);
+  if (code.includes('permission-denied')) {
+    if (typeof localFallback === 'function') { try { localFallback(); } catch (e) {} }
+    enterLocalMode(err);
+    showToast('실시간 동기화가 아직 설정되지 않아 이 기기에만 저장돼요');
+  } else {
+    showToast(`${label}하지 못했어요 · 인터넷을 확인해 주세요`);
+  }
+}
+
+function setRec(date, grp, id, patch) {
+  const key = dkey(date, grp);
+  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '' });
+  const prev = st.recs[id] || { status: 'wait', timeOverride: '', at: '' };
+  const next = normalizeRec(Object.assign({}, prev, patch));
+  st.recs[id] = next;
+  if (syncMode === 'local' || !authUser) {
+    writeRecLocal(date, grp, id, next);
+    return next;
+  }
+  const ref = F.doc(db, BOARD_COLLECTION, recDocId(date, grp, id));
+  F.setDoc(ref, {
+    kind: 'rec',
+    bucket: dayBucket(date, grp),
+    date,
+    groupCode: GRP_CODE[grp],
+    studentId: id,
+    status: next.status,
+    timeOverride: next.timeOverride,
+    at: next.at,
+    updatedAt: new Date().toISOString(),
+    updatedBy: authUser.uid
+  }, { merge: true }).catch(e => handleWriteError(e, '탑승 체크 저장', () => {
+    writeRecLocal(date, grp, id, next);
+  }));
+  return next;
+}
+
+function saveRoster(grp, list) {
+  rosterByGrp[grp] = list;
+  if (grp === curGroup) roster = list;
+  if (syncMode === 'local' || !authUser) {
+    saveRosterLocal(grp, list);
+    return;
+  }
+  const ref = F.doc(db, BOARD_COLLECTION, rosterDocId(grp));
+  F.setDoc(ref, {
+    kind: 'roster',
+    bucket: rosterBucket(grp),
+    groupCode: GRP_CODE[grp],
+    students: list,
+    updatedAt: new Date().toISOString(),
+    updatedBy: authUser.uid
+  }).catch(e => handleWriteError(e, '명단 저장', () => saveRosterLocal(grp, list)));
+}
+
+function queueMemoWrite() {
+  const v = memoInput.value;
+  const key = dkey(curDate, curGroup);
+  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '' });
+  st.memo = v;
+  if (syncMode === 'local' || !authUser) {
+    writeMemoLocal(curDate, curGroup, v);
+    return;
+  }
+  pendingMemo = { date: curDate, grp: curGroup, value: v };
+  clearTimeout(memoTimer);
+  memoTimer = setTimeout(flushMemo, 700);
+}
+
+function flushMemo() {
+  clearTimeout(memoTimer);
+  memoTimer = null;
+  const p = pendingMemo;
+  pendingMemo = null;
+  if (!p) return;
+  if (syncMode === 'local' || !authUser) {
+    writeMemoLocal(p.date, p.grp, p.value);
+    return;
+  }
+  const ref = F.doc(db, BOARD_COLLECTION, memoDocId(p.date, p.grp));
+  F.setDoc(ref, {
+    kind: 'memo',
+    bucket: dayBucket(p.date, p.grp),
+    date: p.date,
+    groupCode: GRP_CODE[p.grp],
+    memo: p.value,
+    updatedAt: new Date().toISOString(),
+    updatedBy: authUser.uid
+  }, { merge: true }).catch(e => handleWriteError(e, '메모 저장', () => writeMemoLocal(p.date, p.grp, p.value)));
+}
+
+// ---------- 실시간 구독 ----------
+function metaOf(snap) {
+  if (snap && snap.metadata) {
+    if (snap.metadata.hasPendingWrites) return 'pending';
+    if (snap.metadata.fromCache) return 'cache';
+    return 'server';
+  }
+  return 'server';
+}
+
+function stopBoardListeners() {
+  Object.keys(rosterUnsubs).forEach(k => { try { rosterUnsubs[k] && rosterUnsubs[k](); } catch (e) {} delete rosterUnsubs[k]; });
+  if (dayUnsub) { try { dayUnsub(); } catch (e) {} dayUnsub = null; }
+  daySubKey = '';
+}
+
+function stopNoticeListener() {
+  if (noticeUnsub) { try { noticeUnsub(); } catch (e) {} noticeUnsub = null; }
+  noticeSubDate = '';
+}
+
+function subscribeRoster(grp) {
+  const code = GRP_CODE[grp];
+  if (rosterUnsubs[grp]) { try { rosterUnsubs[grp](); } catch (e) {} }
+  const q = F.query(F.collection(db, BOARD_COLLECTION), F.where('bucket', '==', rosterBucket(grp)));
+  rosterUnsubs[grp] = F.onSnapshot(q, snap => {
+    if (syncMode === 'local') return;
+    const meta = metaOf(snap);
+    syncMeta.roster = meta;
+    if (meta === 'server' && syncMode === 'connecting') syncMode = 'live';
+    const doc = snap.docs.find(d => d.id === rosterDocId(grp)) || snap.docs[0];
+    if (doc && Array.isArray(doc.data().students)) {
+      rosterByGrp[grp] = sanitizeRoster(doc.data().students);
+    } else if (snap.empty && meta === 'server' && !seededRoster[grp]) {
+      seededRoster[grp] = true;
+      const seedList = grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : [];
+      rosterByGrp[grp] = seedList;
+      if (grp === '차량운행' && seedList.length) {
+        F.setDoc(F.doc(db, BOARD_COLLECTION, rosterDocId(grp)), {
+          kind: 'roster', bucket: rosterBucket(grp), groupCode: code, students: seedList,
+          updatedAt: new Date().toISOString(), updatedBy: authUser ? authUser.uid : ''
+        }).catch(e => handleWriteError(e, '명단 초기 저장', () => saveRosterLocal(grp, seedList)));
+      }
+    } else if (doc) {
+      rosterByGrp[grp] = sanitizeRoster(doc.data().students || []);
+    } else {
+      rosterByGrp[grp] = [];
+    }
+    if (grp === curGroup) {
+      roster = rosterByGrp[grp] || [];
+      renderStripAndList();
+      if (document.getElementById('manageView').classList.contains('show')) renderManage();
+    }
+    renderSync();
+  }, err => {
+    console.warn('roster listener', err && (err.code || err));
+    if (String(err && err.code || '').includes('permission-denied')) enterLocalMode(err);
+    else renderSync();
+  });
+}
+
+function subscribeDay() {
+  if (dayUnsub) { try { dayUnsub(); } catch (e) {} dayUnsub = null; }
+  if (syncMode === 'local') { daySubKey = ''; ensureDayLocal(curDate, curGroup); return; }
+  const date = curDate, grp = curGroup;
+  const key = dkey(date, grp);
+  daySubKey = key;
+  const q = F.query(F.collection(db, BOARD_COLLECTION), F.where('bucket', '==', dayBucket(date, grp)));
+  dayUnsub = F.onSnapshot(q, snap => {
+    if (syncMode === 'local' || daySubKey !== key) return;
+    const meta = metaOf(snap);
+    syncMeta.day = meta;
+    if (meta === 'server' && syncMode === 'connecting') syncMode = 'live';
+    const st = { recs: {}, memo: '' };
+    snap.docs.forEach(d => {
+      const v = d.data();
+      if (v.kind === 'memo') st.memo = typeof v.memo === 'string' ? v.memo : '';
+      else if (v.kind === 'rec' && typeof v.studentId === 'string' && v.studentId) st.recs[v.studentId] = normalizeRec(v);
+    });
+    dayStates[key] = st;
+    if (dkey(curDate, curGroup) === key) { renderTop(false); renderStripAndList(); }
+    renderSync();
+  }, err => {
+    console.warn('day listener', err && (err.code || err));
+    if (String(err && err.code || '').includes('permission-denied')) enterLocalMode(err);
+    else renderSync();
+  });
+}
+
+function isParentNotice(n) {
+  return !!n
+    && typeof n.key === 'string' && n.key.length > 0 && !n.key.includes(':')
+    && typeof n.type === 'string' && NOTICE_TYPES.includes(n.type)
+    && typeof n.name === 'string' && n.name.trim().length > 0;
+}
+
+function subscribeNotices() {
+  if (noticeUnsub) { try { noticeUnsub(); } catch (e) {} noticeUnsub = null; }
+  const date = curDate;
+  noticeSubDate = date;
+  try {
+    const q = F.query(F.collection(db, 'notices'), F.where('date', '==', date));
+    noticeUnsub = F.onSnapshot(q, snap => {
+      if (noticeSubDate !== date) return;
+      notices = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(isParentNotice);
+      notices.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      renderNoticeCard();
+      renderStripAndList();
+    }, err => {
+      console.warn('notices listener', err && (err.code || err));
+      if (noticeSubDate === date) { notices = []; renderNoticeCard(); renderStripAndList(); }
+    });
+  } catch (e) {
+    console.warn('notices subscribe failed', e);
+  }
+}
+
+function reloadLocalState() {
+  rosterByGrp['차량운행'] = loadRosterLocal('차량운행');
+  rosterByGrp['방학'] = loadRosterLocal('방학');
+  roster = rosterByGrp[curGroup] || [];
+  Object.keys(dayStates).forEach(k => delete dayStates[k]);
+  ensureDayLocal(curDate, curGroup);
+  renderTop(true);
+  renderStripAndList();
+  renderNoticeCard();
+  if (document.getElementById('manageView').classList.contains('show')) renderManage();
+  renderSync();
+}
+
+// Firestore 규칙에 shuttleBoard 권한이 아직 없을 때: 이 기기에만 저장하는 모드로 전환
+function enterLocalMode(err) {
+  if (err) console.warn('shuttle realtime unavailable -> local mode', err.code || err);
+  stopBoardListeners();
+  const already = syncMode === 'local';
+  syncMode = 'local';
+  reloadLocalState();
+  if (!already) showToast('실시간 동기화가 아직 설정되지 않아 이 기기에만 저장돼요');
+}
+
+// =========================================================================
+// 화면 그리기
+// =========================================================================
+const dateInput = document.getElementById('dateInput');
+const dayPill = document.getElementById('dayPill');
+const memoInput = document.getElementById('memoInput');
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function getEffectiveSlot(student) {
+  const rec = getRec(curDate, curGroup, student.id);
+  const def = resolveDefaultSlot(student.sched, dayChar(curDate));
+  const rawSlot = rec.timeOverride || def;
+  const mapped = mapToRunTime(rawSlot, student, dayChar(curDate));
+  return {
+    slot: mapped,
+    isChanged: !!rec.timeOverride,
+    def,
+    rec
+  };
+}
+
+function slotColorClass(label) {
+  if (label === '탑승완료') return 'c-done';
+  if (label === '안탐') return 'c-absent';
+  if (['12:40', '1:40', '2:30', '2:45'].includes(label)) return 'c-blue';
+  if (['3:10', '선경'].includes(label)) return 'c-amber';
+  if (['3:30', '3:40', '3:45', '신구대', '뮤엠'].includes(label)) return 'c-purple';
+  return '';
+}
+
+function renderSync() {
+  const dot = document.getElementById('syncDot');
+  const txt = document.getElementById('syncText');
+  const userEl = document.getElementById('syncUser');
+  if (!dot || !txt) return;
+  let cls = '', label = '';
+  if (syncMode === 'local') {
+    cls = 'warn';
+    label = '이 기기에만 저장 · 실시간 동기화 미설정';
+  } else {
+    const m = [syncMeta.roster, syncMeta.day];
+    if (!syncMeta.roster && !syncMeta.day) { cls = ''; label = '연결 중…'; }
+    else if (m.includes('cache')) { cls = 'warn'; label = '오프라인 · 연결되면 자동 저장'; }
+    else if (m.includes('pending')) { cls = ''; label = '저장 중…'; }
+    else if (syncMeta.roster === 'server' && syncMeta.day === 'server') { cls = 'ok'; label = '실시간 동기화'; }
+    else { cls = ''; label = '연결 중…'; }
+  }
+  dot.className = 'sync-dot ' + cls;
+  txt.textContent = label;
+  txt.title = syncMode === 'local'
+    ? 'Firestore 보안 규칙에 shuttleBoard 컬렉션 권한을 추가하면 여러 기기에서 실시간으로 함께 쓸 수 있어요.'
+    : '같은 계정으로 로그인한 모든 기기의 탑승 체크가 실시간으로 맞춰져요.';
+  if (userEl) userEl.textContent = userName ? staffLabel(userName) : '';
+}
+
+function renderTop(forceMemo) {
+  dateInput.value = curDate;
+  dayPill.textContent = dayChar(curDate);
+  if (forceMemo || document.activeElement !== memoInput) memoInput.value = getMemo(curDate, curGroup);
+  document.getElementById('grpShuttle').classList.toggle('active', curGroup === '차량운행');
+  document.getElementById('grpVacation').classList.toggle('active', curGroup === '방학');
+}
+
+function renderNoticeCard() {
+  const card = document.getElementById('noticeCard');
+  const cntEl = document.getElementById('noticeCnt');
+  const listEl = document.getElementById('noticeList');
+  if (!card || !listEl || !cntEl) return;
+  if (!notices.length) {
+    card.hidden = true;
+    listEl.innerHTML = '';
+    return;
+  }
+  card.hidden = false;
+  cntEl.textContent = String(notices.length);
+  listEl.innerHTML = notices.map(n => `
+    <div class="notice-row">
+      <span class="notice-who">${esc(n.name)}</span>
+      <span class="ntag ${noticeTagClass(n.type)}">${esc(n.type)}</span>
+      ${n.memo ? `<span class="notice-memo">${esc(n.memo)}</span>` : ''}
+    </div>`).join('');
+}
+
+function renderStripAndList() {
+  if (syncMode === 'local') ensureDayLocal(curDate, curGroup);
+
+  const counts = { DONE: 0, ABSENT: 0 };
+  const slotCounts = {};
+  const enriched = roster.map(s => {
+    const info = getEffectiveSlot(s);
+    if (info.rec.status === 'done') counts.DONE++;
+    else if (info.rec.status === 'absent') counts.ABSENT++;
+    else {
+      slotCounts[info.slot] = (slotCounts[info.slot] || 0) + 1;
+    }
+    const ns = noticesForStudent(s, notices);
+    return { s, ...info, ns };
+  });
+
+  // Build top slot strip
+  const strip = document.getElementById('slotStrip');
+  strip.innerHTML = '';
+
+  const tiles = [
+    { key: 'ALL', label: '전체', num: roster.length, cls: '' },
+    { key: 'DONE', label: '탑승완료', num: counts.DONE, cls: 'c-done' },
+    { key: 'ABSENT', label: '안탐', num: counts.ABSENT, cls: 'c-absent' }
+  ];
+
+  const coreSlots = ['12:40', '1:40', '2:30', '3:10', '3:30', '3:40', '3:45', '선경', '신구대'];
+  const slotOrder = [...new Set([...coreSlots, ...Object.keys(slotCounts)])]
+    .filter(k => k !== '오늘없음' && (slotCounts[k] || coreSlots.includes(k)));
+
+  slotOrder.forEach(sl => {
+    tiles.push({ key: sl, label: sl, num: slotCounts[sl] || 0, cls: slotColorClass(sl) });
+  });
+
+  tiles.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `slot-tile ${t.cls}` + (curFilter === t.key ? ' active' : '');
+    b.innerHTML = `<span class="st-lbl">${esc(t.label)}</span><span class="st-num">${t.num}</span>`;
+    b.addEventListener('click', () => {
+      curFilter = curFilter === t.key ? 'ALL' : t.key;
+      renderStripAndList();
+    });
+    strip.appendChild(b);
+  });
+
+  const batchBtn = document.getElementById('batchRideBtn');
+  if (curFilter !== 'ALL' && curFilter !== 'DONE' && curFilter !== 'ABSENT') {
+    batchBtn.textContent = `${curFilter} 대기 전원 탑승`;
+    batchBtn.disabled = false;
+  } else {
+    batchBtn.textContent = '현재 목록 전원 탑승';
+    batchBtn.disabled = false;
+  }
+
+  // Filter rows
+  const listEl = document.getElementById('studentList');
+  listEl.innerHTML = '';
+
+  const q = searchQ.trim().toLowerCase();
+  const filtered = enriched.filter(({ s, slot, rec, ns }) => {
+    if (q) {
+      const dName = displayName(s, curDate);
+      const nText = ns.map(n => `${n.type} ${n.memo || ''}`).join(' ');
+      const hay = `${dName} ${s.name} ${s.tag} ${s.sched} ${s.memo} ${slot} ${nText}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (curFilter === 'DONE') return rec.status === 'done';
+    if (curFilter === 'ABSENT') return rec.status === 'absent';
+    if (curFilter !== 'ALL') return slot === curFilter && rec.status !== 'absent';
+    return true;
+  });
+
+  // Keep roster order fixed even after checking done/absent so rows never jump around
+
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'text-align:center; padding:28px 12px; color:var(--muted); font-size:14px;';
+    empty.textContent = '해당하는 원생이 없어요.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  // Build card helper (keeps row strictly in place when checked)
+  function makeStudentCard({ s, slot, isChanged, rec, ns }) {
+    const firstNotice = ns && ns.length ? ns[0] : null;
+    const card = document.createElement('div');
+    card.className = 's-card'
+      + (rec.status === 'done' ? ' is-done' : rec.status === 'absent' ? ' is-absent' : '')
+      + (firstNotice && rec.status === 'wait' ? ' has-notice' : '');
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 's-main';
+    const dName = displayName(s, curDate);
+    main.innerHTML = `
+        <div class="s-name-line">
+          <span class="s-name">${esc(dName)}</span>
+          ${s.tag ? `<span class="tag">${esc(s.tag)}</span>` : ''}
+          ${isChanged ? `<span class="tag changed">오늘변경</span>` : ''}
+          ${rec.at ? `<span class="tag">${esc(rec.at)}</span>` : ''}
+          ${firstNotice ? `<span class="ntag ${noticeTagClass(firstNotice.type)}">${esc(noticeBadgeText(firstNotice.type))}${ns.length > 1 ? ` +${ns.length - 1}` : ''}</span>` : ''}
+        </div>
+        <div class="s-memo">${esc(s.memo || s.sched || '기본 시간 없음')}</div>
+        ${firstNotice ? `<div class="s-notice">📩 ${esc(ns.map(n => n.memo ? n.memo : noticeBadgeText(n.type)).join(' · '))}</div>` : ''}
+      `;
+    main.addEventListener('click', () => {
+      const nextSt = rec.status === 'done' ? 'wait' : 'done';
+      setRec(curDate, curGroup, s.id, { status: nextSt, at: nextSt === 'done' ? nowTime() : '' });
+      renderStripAndList();
+    });
+
+    const tChip = document.createElement('button');
+    tChip.type = 'button';
+    tChip.className = 'time-chip' + (isChanged ? ' changed' : '');
+    tChip.textContent = slot === '오늘없음' ? '오늘X' : slot;
+    tChip.setAttribute('aria-label', `${dName} 시간 변경`);
+    tChip.addEventListener('click', () => openTimeSheet(s, slot));
+
+    const absBtn = document.createElement('button');
+    absBtn.type = 'button';
+    absBtn.className = 'act-btn act-abs';
+    absBtn.textContent = rec.status === 'absent' ? '복귀' : '안탐';
+    absBtn.addEventListener('click', () => {
+      const nextSt = rec.status === 'absent' ? 'wait' : 'absent';
+      setRec(curDate, curGroup, s.id, { status: nextSt, at: nextSt === 'absent' ? nowTime() : '' });
+      renderStripAndList();
+    });
+
+    card.appendChild(main);
+    card.appendChild(tChip);
+    card.appendChild(absBtn);
+    return card;
+  }
+
+  const modeBtn = document.getElementById('viewModeBtn');
+  if (modeBtn) {
+    modeBtn.textContent = viewMode === 'time' ? '시간별' : '이름순';
+    modeBtn.classList.toggle('is-time', viewMode === 'time');
+  }
+
+  if (viewMode === 'time' && curFilter === 'ALL') {
+    const GROUP_ORDER = [
+      '12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '4시부',
+      '뮤엠', '선경', '신구대', '레미안상가', '지혜사랑',
+      '지정없음', '미지정', '오늘없음'
+    ];
+    const buckets = {};
+    filtered.forEach(item => {
+      const k = item.slot || '미지정';
+      if (!buckets[k]) buckets[k] = [];
+      buckets[k].push(item);
+    });
+    const keys = [...new Set([...GROUP_ORDER.filter(k => buckets[k]), ...Object.keys(buckets)])];
+    keys.forEach(k => {
+      const items = buckets[k];
+      if (!items || items.length === 0) return;
+      const doneCnt = items.filter(x => x.rec.status === 'done').length;
+      const waitCnt = items.filter(x => x.rec.status === 'wait').length;
+
+      const grpEl = document.createElement('div');
+      grpEl.className = 'slot-group' + (k === '오늘없음' ? ' is-off' : '');
+
+      const hdr = document.createElement('div');
+      hdr.className = 'slot-group-hdr';
+      const label = SLOT_LABELS[k] || k;
+      hdr.innerHTML = `
+          <div class="slot-group-left">
+            <span class="slot-group-title">${esc(label)}</span>
+            <span class="slot-group-cnt">${doneCnt}/${items.length}</span>
+          </div>
+        `;
+      if (k !== '오늘없음' && waitCnt > 0) {
+        const bAll = document.createElement('button');
+        bAll.type = 'button';
+        bAll.className = 'slot-batch-btn';
+        bAll.textContent = `전원 탑승 (${waitCnt})`;
+        bAll.addEventListener('click', () => {
+          const t = nowTime();
+          items.forEach(({ s, rec }) => {
+            if (rec.status === 'wait') setRec(curDate, curGroup, s.id, { status: 'done', at: t });
+          });
+          renderStripAndList();
+          showToast(`${label} ${waitCnt}명 탑승 완료`);
+        });
+        hdr.appendChild(bAll);
+      }
+      grpEl.appendChild(hdr);
+      items.forEach(item => grpEl.appendChild(makeStudentCard(item)));
+      listEl.appendChild(grpEl);
+    });
+  } else {
+    filtered.forEach(item => listEl.appendChild(makeStudentCard(item)));
+  }
+}
+
+function openTimeSheet(student, curSlot) {
+  editingStudentId = student.id;
+  const dName = displayName(student, curDate);
+  document.getElementById('sheetTitle').textContent = `${dName} · 오늘 시간 변경`;
+  const grid = document.getElementById('sheetGrid');
+  grid.innerHTML = '';
+  TIME_SLOTS.forEach(sl => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 't-opt' + (curSlot === sl ? ' active' : '');
+    b.textContent = sl;
+    b.addEventListener('click', () => {
+      setRec(curDate, curGroup, student.id, { timeOverride: sl, status: 'wait' });
+      closeTimeSheet();
+      renderStripAndList();
+      showToast(`${student.name} → 오늘 ${sl}`);
+    });
+    grid.appendChild(b);
+  });
+  document.getElementById('timeSheet').classList.add('show');
+}
+
+function closeTimeSheet() {
+  document.getElementById('timeSheet').classList.remove('show');
+  editingStudentId = null;
+}
+
+function renderManage() {
+  document.getElementById('totalCnt').textContent = roster.length;
+  const ml = document.getElementById('manageList');
+  ml.innerHTML = '';
+  roster.forEach(s => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:11px; background:var(--bg); border:1px solid var(--line);';
+    row.innerHTML = `
+        <div style="min-width:0; flex:1;">
+          <div style="font-size:14px; font-weight:800;">${esc(s.name)} ${s.tag ? `<span style="color:var(--muted); font-weight:600;">${esc(s.tag)}</span>` : ''}</div>
+          <div style="font-size:12px; color:var(--muted);">${esc(s.sched || '시간 미지정')}${s.memo ? ' · ' + esc(s.memo) : ''}</div>
+        </div>
+      `;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn btn-red';
+    del.style.minHeight = '36px';
+    del.style.padding = '0 10px';
+    del.textContent = '삭제';
+    del.addEventListener('click', () => {
+      const next = roster.filter(x => x.id !== s.id);
+      saveRoster(curGroup, next);
+      renderManage();
+      renderStripAndList();
+    });
+    row.appendChild(del);
+    ml.appendChild(row);
+  });
+}
+
+function switchTab(tab) {
+  document.getElementById('checkView').style.display = tab === 'check' ? 'flex' : 'none';
+  document.getElementById('manageView').classList.toggle('show', tab === 'manage');
+  document.getElementById('tabCheck').classList.toggle('active', tab === 'check');
+  document.getElementById('tabManage').classList.toggle('active', tab === 'manage');
+  if (tab === 'manage') renderManage();
+  else renderStripAndList();
+}
+
+// =========================================================================
+// 인증 (eruda-report 지도진 계정 그대로)
+// =========================================================================
+const authGate = document.getElementById('authGate');
+const authCard = document.getElementById('authCard');
+const appRoot = document.getElementById('appRoot');
+
+function renderFatal() {
+  if (!authCard) return;
+  authGate.hidden = false;
+  appRoot.hidden = true;
+  authCard.innerHTML = `
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>이루다 차량운행</h1>
+    </div>
+    <div class="auth-msg">앱을 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 열어 주세요.</div>
+    <button id="authRetry" class="btn btn-primary" type="button">다시 시도</button>`;
+  const b = document.getElementById('authRetry');
+  if (b) b.addEventListener('click', () => location.reload());
+}
+
+function renderAuthLoading(msg) {
+  authGate.hidden = false;
+  appRoot.hidden = true;
+  authCard.innerHTML = `
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>이루다 차량운행</h1>
+      <p>${esc(msg || '확인 중이에요…')}</p>
+    </div>`;
+}
+
+function renderAuthLogin(msg) {
+  authGate.hidden = false;
+  appRoot.hidden = true;
+  let saved = '';
+  try { saved = localStorage.getItem('erudaAdmin') || ''; } catch (e) {}
+  authCard.innerHTML = `
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>이루다 차량운행</h1>
+      <p>사범님 전용 실시간 차량 배차 · 탑승 체크</p>
+    </div>
+    <label for="aEm">아이디</label>
+    <input id="aEm" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="본인 이름 (예: 홍길동)" value="${esc(saved === '김경옥' ? '실장님' : saved)}">
+    <label for="aPw">비밀번호</label>
+    <input id="aPw" type="password" autocomplete="current-password">
+    <div id="authMsg" class="auth-msg" role="status">${esc(msg || '')}</div>
+    <button id="aGo" class="btn btn-primary" type="button">로그인</button>
+    <div class="auth-note">이루다 관리 페이지에서 승인된 지도진·큰사범님 계정으로 로그인돼요. 같은 계정으로 로그인한 모든 기기의 탑승 체크가 실시간으로 맞춰집니다.</div>`;
+  const em = document.getElementById('aEm');
+  const pw = document.getElementById('aPw');
+  const go = document.getElementById('aGo');
+  const msgEl = document.getElementById('authMsg');
+  const setMsg = (t) => { msgEl.textContent = t || ''; };
+  const submit = async () => {
+    if (authBusy) return;
+    const id = em.value.trim();
+    const pass = pw.value;
+    if (!id) { setMsg('아이디를 적어 주세요'); em.focus(); return; }
+    if (!pass) { setMsg('비밀번호를 적어 주세요'); pw.focus(); return; }
+    authBusy = true;
+    go.disabled = true;
+    setMsg('로그인 중…');
+    try {
+      try { localStorage.setItem('erudaAdmin', id); } catch (e) {}
+      await A.setPersistence?.(auth, A.browserLocalPersistence);
+      await A.signInWithEmailAndPassword(auth, staffEmail(id), pass);
+      authBusy = false;
+    } catch (e) {
+      authBusy = false;
+      go.disabled = false;
+      const code = String(e && e.code || '');
+      if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)) setMsg('아이디 또는 비밀번호가 맞지 않아요');
+      else if (/too-many-requests/.test(code)) setMsg('잠시 후 다시 시도해 주세요');
+      else if (/network|unavailable/.test(code)) setMsg('인터넷 연결을 확인해 주세요');
+      else setMsg('로그인하지 못했어요');
+    }
+  };
+  go.addEventListener('click', submit);
+  pw.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  em.addEventListener('keydown', e => { if (e.key === 'Enter') pw.focus(); });
+}
+
+function renderAuthPending(name) {
+  authGate.hidden = false;
+  appRoot.hidden = true;
+  authCard.innerHTML = `
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>승인을 기다리고 있어요</h1>
+      <p>${esc(name || '지도진')} 님의 가입 신청이 아직 승인되지 않았어요.<br>큰사범님이 승인하면 이용할 수 있어요.</p>
+    </div>
+    <button id="aCheck" class="btn btn-primary" type="button">승인됐는지 다시 확인</button>
+    <button id="aOut" class="btn" type="button">다른 계정으로 로그인</button>`;
+  document.getElementById('aCheck').addEventListener('click', () => { if (auth.currentUser) checkAuthAndStart(auth.currentUser, true); });
+  document.getElementById('aOut').addEventListener('click', () => { A.signOut(auth).catch(() => {}); });
+}
+
+function renderAuthDenied(email) {
+  authGate.hidden = false;
+  appRoot.hidden = true;
+  authCard.innerHTML = `
+    <div class="auth-brand">
+      <img src="icon-192.png" alt="">
+      <h1>사용할 수 없어요</h1>
+      <p>${esc(email || '이 계정')} 은(는) 이루다 지도진으로 승인된 계정이 아니에요.<br>지도진 계정으로 로그인해 주세요.</p>
+    </div>
+    <button id="aOut" class="btn" type="button">다른 계정으로 로그인</button>`;
+  document.getElementById('aOut').addEventListener('click', () => { A.signOut(auth).catch(() => {}); });
+}
+
+function withTimeout(p, ms) {
+  let t;
+  const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), ms); });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t));
+}
+
+async function authorize(u) {
+  if (String(u.email || '').toLowerCase() === OWNER_EMAIL) return { ok: true, name: '큰사범님' };
+  let doc = null;
+  try {
+    const d = await withTimeout(F.getDoc(F.doc(db, 'staff', u.uid)), 15000);
+    if (d.exists()) doc = d.data();
+  } catch (e) { console.warn('staff check', e && (e.code || e)); }
+  if (doc) {
+    if (doc.approved === true) return { ok: true, name: staffDisplay(doc.name || '지도진') };
+    return { ok: false, reason: 'pending', name: staffDisplay(doc.name || '') };
+  }
+  try {
+    await withTimeout(F.getDocs(F.query(F.collection(db, 'staff'), F.limit(1))), 15000);
+    return { ok: true, name: '큰사범님' };
+  } catch (e) { console.warn('owner check', e && (e.code || e)); }
+  return { ok: false, reason: 'denied' };
+}
+
+function teardownSession() {
+  stopBoardListeners();
+  stopNoticeListener();
+  authBusy = false;
+  activeUid = null;
+  authUser = null;
+  userName = '';
+  syncMode = 'connecting';
+  syncMeta = { roster: '', day: '' };
+  pendingMemo = null;
+  clearTimeout(memoTimer); memoTimer = null;
+  Object.keys(dayStates).forEach(k => delete dayStates[k]);
+  Object.keys(rosterByGrp).forEach(k => { rosterByGrp[k] = null; });
+  Object.keys(seededRoster).forEach(k => delete seededRoster[k]);
+  roster = [];
+  notices = [];
+  appRoot.hidden = true;
+  renderNoticeCard();
+}
+
+async function checkAuthAndStart(u, force) {
+  if (!u) { teardownSession(); renderAuthLogin(); return; }
+  if (!force && activeUid === u.uid && !appRoot.hidden) return;
+  authBusy = false;
+  renderAuthLoading('계정 권한을 확인하고 있어요…');
+  const res = await authorize(u);
+  if (!auth.currentUser || auth.currentUser.uid !== u.uid) return;
+  if (res.ok) { startBoard(u, res); return; }
+  if (res.reason === 'pending') renderAuthPending(res.name);
+  else if (res.reason === 'error') renderAuthLogin('권한을 확인하지 못했어요. 인터넷 연결을 확인해 주세요.');
+  else renderAuthDenied(u.email);
+}
+
+function startBoard(u, profile) {
+  activeUid = u.uid;
+  authUser = u;
+  userName = profile.name || '';
+  syncMode = 'connecting';
+  syncMeta = { roster: '', day: '' };
+  Object.keys(dayStates).forEach(k => delete dayStates[k]);
+  Object.keys(rosterByGrp).forEach(k => { rosterByGrp[k] = null; });
+  roster = [];
+  notices = [];
+  authGate.hidden = true;
+  appRoot.hidden = false;
+  renderTop(true);
+  renderNoticeCard();
+  renderSync();
+  renderStripAndList();
+  subscribeNotices();
+  subscribeRoster('차량운행');
+  subscribeRoster('방학');
+  subscribeDay();
+}
+
+// =========================================================================
+// 이벤트
+// =========================================================================
+function switchGroup(grp) {
+  if (curGroup === grp) return;
+  flushMemo();
+  curGroup = grp;
+  roster = rosterByGrp[grp] || [];
+  curFilter = 'ALL';
+  subscribeDay();
+  renderTop(true);
+  renderStripAndList();
+  if (document.getElementById('manageView').classList.contains('show')) renderManage();
+}
+
+function goDate(iso) {
+  if (!iso) iso = todayStr();
+  flushMemo();
+  curDate = iso;
+  if (syncMode === 'local') ensureDayLocal(curDate, curGroup);
+  subscribeDay();
+  subscribeNotices();
+  renderTop(true);
+  renderStripAndList();
+}
+
+document.getElementById('grpShuttle').addEventListener('click', () => switchGroup('차량운행'));
+document.getElementById('grpVacation').addEventListener('click', () => switchGroup('방학'));
+
+document.getElementById('prevDay').addEventListener('click', () => goDate(shiftDate(curDate, -1)));
+document.getElementById('nextDay').addEventListener('click', () => goDate(shiftDate(curDate, 1)));
+dateInput.addEventListener('change', () => goDate(dateInput.value || todayStr()));
+
+memoInput.addEventListener('input', queueMemoWrite);
+memoInput.addEventListener('blur', flushMemo);
+window.addEventListener('pagehide', flushMemo);
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  searchQ = e.target.value;
+  renderStripAndList();
+});
+
+document.getElementById('viewModeBtn').addEventListener('click', () => {
+  viewMode = viewMode === 'time' ? 'name' : 'time';
+  try { sessionStorage.setItem('eruda_view_mode', viewMode); } catch (e) {}
+  renderStripAndList();
+});
+
+document.getElementById('batchResetBtn').addEventListener('click', () => {
+  curFilter = 'ALL';
+  searchQ = '';
+  document.getElementById('searchInput').value = '';
+  renderStripAndList();
+});
+
+document.getElementById('batchRideBtn').addEventListener('click', () => {
+  let changed = 0;
+  const t = nowTime();
+  roster.forEach(s => {
+    const info = getEffectiveSlot(s);
+    if (info.rec.status === 'absent') return;
+    if (curFilter === 'ALL' || curFilter === 'DONE' || curFilter === 'ABSENT' || info.slot === curFilter) {
+      if (info.rec.status !== 'done') {
+        setRec(curDate, curGroup, s.id, { status: 'done', at: t });
+        changed++;
+      }
+    }
+  });
+  renderStripAndList();
+  showToast(changed ? `${changed}명 한 번에 탑승완료!` : '이미 다 탑승완료예요');
+});
+
+document.getElementById('sheetClose').addEventListener('click', closeTimeSheet);
+document.getElementById('timeSheet').addEventListener('click', (e) => {
+  if (e.target.id === 'timeSheet') closeTimeSheet();
+});
+
+document.getElementById('sheetRestore').addEventListener('click', () => {
+  if (!editingStudentId) return;
+  setRec(curDate, curGroup, editingStudentId, { timeOverride: '' });
+  closeTimeSheet();
+  renderStripAndList();
+  showToast('원래 시간으로 돌렸어요');
+});
+
+document.getElementById('sheetAbsent').addEventListener('click', () => {
+  if (!editingStudentId) return;
+  setRec(curDate, curGroup, editingStudentId, { status: 'absent', at: nowTime() });
+  closeTimeSheet();
+  renderStripAndList();
+  showToast('오늘 안탐 처리했어요');
+});
+
+document.getElementById('addOneBtn').addEventListener('click', () => {
+  const name = document.getElementById('addName').value.trim();
+  if (!name) return;
+  const next = roster.concat([{
+    id: 'r' + Date.now(),
+    name,
+    baseYear: schoolYearOf(curDate),
+    tag: document.getElementById('addTag').value.trim(),
+    sched: document.getElementById('addSched').value.trim(),
+    memo: document.getElementById('addMemo').value.trim()
+  }]);
+  saveRoster(curGroup, next);
+  document.getElementById('addName').value = '';
+  document.getElementById('addTag').value = '';
+  document.getElementById('addSched').value = '';
+  document.getElementById('addMemo').value = '';
+  renderManage();
+  showToast(`${name} 추가했어요`);
+});
+
+document.getElementById('bulkAddBtn').addEventListener('click', () => {
+  const lines = document.getElementById('bulkInput').value.split('\n');
+  const baseYear = schoolYearOf(curDate);
+  const added = [];
+  lines.forEach(line => {
+    const item = parseBulkLine(line, baseYear);
+    if (item) added.push(item);
+  });
+  if (added.length > 0) {
+    saveRoster(curGroup, roster.concat(added));
+    document.getElementById('bulkInput').value = '';
+    renderManage();
+    showToast(`${added.length}명 한 번에 추가했어요!`);
+  }
+});
+
+document.getElementById('todayResetBtn').addEventListener('click', () => {
+  const st = dayStates[dkey(curDate, curGroup)];
+  const clearLocal = () => {
+    roster.forEach(s => removeRecLocal(curDate, curGroup, s.id));
+    if (st) st.recs = {};
+  };
+  if (syncMode === 'local' || !authUser) {
+    clearLocal();
+  } else {
+    if (!window.confirm('오늘 체크를 모두 비울까요?\n같은 계정으로 로그인한 모든 기기에서 지워집니다.')) return;
+    const ids = new Set([...roster.map(s => s.id), ...Object.keys((st && st.recs) || {})]);
+    if (st) st.recs = {};
+    const batch = F.writeBatch(db);
+    ids.forEach(id => batch.delete(F.doc(db, BOARD_COLLECTION, recDocId(curDate, curGroup, id))));
+    batch.commit().catch(e => handleWriteError(e, '오늘 체크 비우기', clearLocal));
+  }
+  renderStripAndList();
+  showToast('오늘 체크를 모두 비웠어요');
+});
+
+document.getElementById('tabCheck').addEventListener('click', () => switchTab('check'));
+document.getElementById('tabManage').addEventListener('click', () => switchTab('manage'));
+
+document.getElementById('copyClose').addEventListener('click', () => {
+  document.getElementById('copySheet').classList.remove('show');
+});
+document.getElementById('copySheet').addEventListener('click', (e) => {
+  if (e.target.id === 'copySheet') document.getElementById('copySheet').classList.remove('show');
+});
+
+document.getElementById('tabCopy').addEventListener('click', () => {
+  const done = [], absent = [], changed = [];
+  roster.forEach(s => {
+    const info = getEffectiveSlot(s);
+    if (info.rec.status === 'done') done.push(`${s.name}${info.rec.at ? '(' + info.rec.at + ')' : ''}`);
+    if (info.rec.status === 'absent') absent.push(s.name);
+    if (info.isChanged) changed.push(`${s.name}→${info.slot}`);
+  });
+  const noticeLines = notices.map(n => `${n.name} ${n.type}${n.memo ? ' - ' + n.memo : ''}`);
+  const text = [
+    `[${curGroup} ${curDate} (${dayChar(curDate)})]`,
+    `탑승완료: ${done.length}명${done.length ? ' - ' + done.join(', ') : ''}`,
+    `안탐: ${absent.length}명${absent.length ? ' - ' + absent.join(', ') : ''}`,
+    changed.length ? `시간변경: ${changed.join(', ')}` : '',
+    noticeLines.length ? `학부모 알림 ${noticeLines.length}건: ${noticeLines.join(' / ')}` : '',
+    memoInput.value ? `메모: ${memoInput.value}` : ''
+  ].filter(Boolean).join('\n');
+
+  const ta = document.getElementById('copyText');
+  ta.value = text;
+  document.getElementById('copySheet').classList.add('show');
+  ta.focus();
+  ta.select();
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  flushMemo();
+  A.signOut(auth).catch(() => {});
+});
+
+if (typeof window !== 'undefined') window.addEventListener('online', () => { renderSync(); });
+
+// =========================================================================
+// 시작
+// =========================================================================
+A.onAuthStateChanged(auth, (u) => { checkAuthAndStart(u, false); });
+</script>
+</body>
+</html>

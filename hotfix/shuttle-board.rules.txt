@@ -1,0 +1,36 @@
+// 차량운행(shuttle.html) 실시간 동기화 — Firestore 보안 규칙 추가분 (복사·붙여넣기용)
+//
+// 붙이는 위치: Firebase 콘솔 > Firestore Database > 규칙 의
+//   match /databases/{database}/documents {
+//     ...
+//   }
+// 안쪽, 기존 규칙들은 그대로 두고 아래 블록만 추가하세요.
+//
+// shuttleBoard 컬렉션에는 차량 명단(roster_shuttle / roster_vacation),
+// 날짜·원생별 탑승 체크와 오늘만 시간 변경(rec), 일일 메모(memo)만 저장합니다.
+// 읽기·쓰기 모두 eruda-report/index.html 의 지도진(큰사범님 · 승인된 지도진)으로 제한합니다.
+// (담긴 내용은 기존 students 컬렉션과 같은 민감도의 원생 정보이므로, 기존 students 와 같은 수준으로 잠급니다.)
+
+match /shuttleBoard/{id} {
+  function shuttleStaff() {
+    return request.auth != null && (
+      request.auth.token.email == 'ko610616@gmail.com'
+      || (exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+          && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.approved == true)
+    );
+  }
+  allow read, write: if shuttleStaff();
+}
+
+// 참고 1) 운영 규칙을 먼저 백업·대조한 뒤, 이미 isOwner()/isStaff()/isAdmin() 가 있고
+// isAdmin() = isOwner() || isStaff() 라면 위 블록 대신 아래 한 줄로 대체해도 됩니다.
+//   match /shuttleBoard/{id} { allow read, write: if isAdmin(); }
+//
+// 참고 2) 학부모 알림(notices)은 새 규칙이 필요 없습니다.
+// shuttle.html 은 기존 notices 컬렉션을 index.html 과 같은 방식(지도진 읽기)으로 읽어
+// 선택한 날짜의 결석·지각·조퇴·시간 변경·차량 변동·기타 알림을 원생 카드에 표시합니다.
+// (index.html 알림함이 이미 같은 권한으로 동작합니다.)
+//
+// 참고 3) 이 규칙을 넣기 전에도 shuttle.html 은 동작합니다.
+// shuttleBoard 읽기가 permission-denied 면 자동으로 '이 기기에만 저장' 모드로 내려가고,
+// 화면 상단에 그 상태가 표시됩니다. 규칙을 넣은 뒤 새로고침하면 실시간 동기화로 전환됩니다.
