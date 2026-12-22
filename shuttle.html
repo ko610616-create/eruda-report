@@ -653,6 +653,75 @@ textarea.bulk-box {
 .slot-group.is-off {
   opacity: 0.72;
 }
+.slot-group.drag-over {
+  outline: 2.5px dashed var(--yellow);
+  outline-offset: 4px;
+  border-radius: 14px;
+  background: rgba(250, 204, 21, 0.08);
+}
+.slot-group.drag-over .slot-group-title {
+  color: var(--yellow-ink);
+  background: var(--yellow);
+  padding: 2px 8px;
+  border-radius: 7px;
+}
+.drag-handle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  width: 28px;
+  min-width: 28px;
+  min-height: 44px;
+  padding: 0;
+  margin-left: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0.55;
+}
+.drag-handle:active {
+  cursor: grabbing;
+  opacity: 1;
+}
+.s-card.is-dragging {
+  opacity: 0.25;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  left: 12px;
+  right: 12px;
+  background: var(--surface);
+  border: 2px solid var(--yellow);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--ink);
+  transform: scale(1.02);
+}
+.drag-ghost-dest {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  white-space: nowrap;
+}
 
 /* ===== shuttle.html additions: 로그인 게이트 · 동기화 상태 · 학부모 알림 ===== */
 [hidden] { display: none !important; }
@@ -966,10 +1035,13 @@ function mapToRunTime(slot, student, dowChar) {
   if (slot === '3:20') return '3:40';
   if (slot === '3단지후문') return '3:45';
   if (slot === '지정없음' || slot === '미지정') {
+    if (student && student.tag && ['신구대', '선경', '지혜사랑', '뮤엠'].includes(student.tag.trim())) {
+      return student.tag.trim();
+    }
     const fb = defaultSchoolSlot(student, dowChar);
     if (fb) return fb;
   }
-  return slot;
+  return typeof slot === 'string' ? slot.trim() : slot;
 }
 
 // 56명 차량운행 명단 (미니앱 eruda-shuttle INITIAL_ROSTER 그대로, 2026-12-21 확인)
@@ -1024,7 +1096,7 @@ const INITIAL_ROSTER = [
   { id: 'r48', name: '선경 신이준', tag: '선경', sched: '목x 선경', memo: '' },
   { id: 'r49', name: '선경 이서윤', tag: '선경', sched: '화x 선경', memo: '' },
   { id: 'r50', name: '선경 황시연', tag: '선경', sched: '선경', memo: '' },
-  { id: 'r51', name: '신구대 권지호', tag: '신구대', sched: '화수 4시부', memo: '4시부 별도(미탑승)' },
+  { id: 'r51', name: '신구대 권지호', tag: '신구대', sched: '월목금 신구대', memo: '화수 4시부(별도)' },
   { id: 'r52', name: '신구대 정이준', tag: '신구대', sched: '목x 신구대', memo: '' },
   { id: 'r53', name: '신구대 정이한', tag: '신구대', sched: '신구대', memo: '' },
   { id: 'r54', name: '신구대 최예준', tag: '신구대', sched: '수 신구대', memo: '' },
@@ -1777,10 +1849,127 @@ function renderStripAndList() {
       renderStripAndList();
     });
 
+    if (viewMode === 'time' && curFilter === 'ALL') {
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'drag-handle';
+      handle.setAttribute('aria-label', `${dName} 끌어서 시간·탭 이동`);
+      handle.textContent = '⋮⋮';
+      attachDragHandle(handle, card, s, slot, dName);
+      card.appendChild(handle);
+    }
+
     card.appendChild(main);
     card.appendChild(tChip);
     card.appendChild(absBtn);
     return card;
+  }
+
+  // Touch & pointer drag-and-drop between time/location groups
+  function attachDragHandle(handle, card, student, fromSlot, dName) {
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const startY = e.clientY;
+      let active = false;
+      let ghost = null;
+      let targetGroupEl = null;
+      let targetSlot = null;
+      let scrollTimer = null;
+      let lastY = startY;
+
+      function clearHighlight() {
+        document.querySelectorAll('.slot-group.drag-over').forEach(el => el.classList.remove('drag-over'));
+      }
+
+      function updateTarget(clientY) {
+        clearHighlight();
+        targetGroupEl = null;
+        targetSlot = null;
+        const groups = document.querySelectorAll('.slot-group[data-slot]');
+        for (const g of groups) {
+          const r = g.getBoundingClientRect();
+          if (clientY >= r.top - 8 && clientY <= r.bottom + 8) {
+            targetGroupEl = g;
+            targetSlot = g.dataset.slot;
+            g.classList.add('drag-over');
+            break;
+          }
+        }
+        if (ghost) {
+          ghost.style.top = `${Math.max(12, Math.min(window.innerHeight - 64, clientY - 26))}px`;
+          const dest = ghost.querySelector('.drag-ghost-dest');
+          if (dest) {
+            if (!targetSlot) {
+              dest.textContent = '이동할 칸으로';
+            } else if (targetSlot === fromSlot) {
+              dest.textContent = '현재 칸';
+            } else {
+              dest.textContent = `→ ${SLOT_LABELS[targetSlot] || targetSlot}`;
+            }
+          }
+        }
+      }
+
+      function startDrag() {
+        active = true;
+        card.classList.add('is-dragging');
+        ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.innerHTML = `<span>${esc(dName)}</span><span class="drag-ghost-dest">이동할 칸으로</span>`;
+        ghost.style.top = `${Math.max(12, Math.min(window.innerHeight - 64, lastY - 26))}px`;
+        document.body.appendChild(ghost);
+        if (navigator.vibrate) { try { navigator.vibrate(18); } catch (_) {} }
+        scrollTimer = setInterval(() => {
+          if (lastY < 90) window.scrollBy(0, -14);
+          else if (lastY > window.innerHeight - 90) window.scrollBy(0, 14);
+          updateTarget(lastY);
+        }, 30);
+        updateTarget(lastY);
+      }
+
+      function onMove(ev) {
+        lastY = ev.clientY;
+        if (!active && Math.abs(ev.clientY - startY) > 6) {
+          startDrag();
+        }
+        if (active) {
+          ev.preventDefault();
+          updateTarget(ev.clientY);
+        }
+      }
+
+      function onEnd() {
+        if (scrollTimer) { clearInterval(scrollTimer); scrollTimer = null; }
+        clearHighlight();
+        card.classList.remove('is-dragging');
+        if (ghost) { ghost.remove(); ghost = null; }
+        window.removeEventListener('pointermove', onMove, { capture: true });
+        window.removeEventListener('pointerup', onEnd, { capture: true });
+        window.removeEventListener('pointercancel', onEnd, { capture: true });
+
+        if (!active) {
+          openTimeSheet(student, fromSlot);
+          return;
+        }
+        if (targetSlot && targetSlot !== fromSlot) {
+          if (targetSlot === '오늘없음') {
+            setRec(curDate, curGroup, student.id, { status: 'absent', at: '이동', timeOverride: '' });
+            showToast(`${dName} → 오늘 안탐`);
+          } else {
+            setRec(curDate, curGroup, student.id, { timeOverride: targetSlot, status: 'wait' });
+            showToast(`${dName} → ${SLOT_LABELS[targetSlot] || targetSlot}`);
+          }
+          renderStripAndList();
+        }
+      }
+
+      window.addEventListener('pointermove', onMove, { passive: false, capture: true });
+      window.addEventListener('pointerup', onEnd, { capture: true });
+      window.addEventListener('pointercancel', onEnd, { capture: true });
+    });
   }
 
   const modeBtn = document.getElementById('viewModeBtn');
@@ -1810,6 +1999,7 @@ function renderStripAndList() {
 
       const grpEl = document.createElement('div');
       grpEl.className = 'slot-group' + (k === '오늘없음' ? ' is-off' : '');
+      grpEl.dataset.slot = k;
 
       const hdr = document.createElement('div');
       hdr.className = 'slot-group-hdr';
