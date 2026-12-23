@@ -194,7 +194,64 @@ body {
   border-radius: 7px;
 }
 
-/* Daily memo */
+/* Daily memo list (each note on its own line) */
+.memo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.memo-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 13.5px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.memo-item-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.memo-del {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+  padding: 2px 6px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.memo-del:active {
+  background: var(--line);
+  color: var(--text);
+}
+
 .memo-row {
   display: flex;
   align-items: center;
@@ -204,17 +261,37 @@ body {
 .memo-row input {
   flex: 1;
   min-width: 0;
-  border: none;
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
   color: var(--text);
   font-family: inherit;
   font-size: 14px;
-  min-height: 36px;
+  padding: 8px 10px;
+  min-height: 38px;
   outline: none;
 }
 
 .memo-row input::placeholder {
   color: var(--muted);
+}
+
+.memo-add-btn {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 10px;
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 0 12px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
+.memo-add-btn:active {
+  transform: scale(0.97);
 }
 
 /* Time-slot status strip (just like their app!) */
@@ -808,16 +885,23 @@ textarea.bulk-box {
   </section>
 
   <!-- Daily memo -->
-  <section class="card memo-row">
-    <span style="font-size:13px; font-weight:800; white-space:nowrap;">일일 메모</span>
-    <input id="memoInput" type="text" placeholder="예: 3:10 김다윤 오늘은 3:40에 탑승">
+  <section class="card memo-card">
+    <div class="memo-head">
+      <span style="font-size:13px; font-weight:800; white-space:nowrap;">일일 메모</span>
+      <span id="memoCount" style="font-size:12px; font-weight:700; color:var(--muted);"></span>
+    </div>
+    <div id="memoList" class="memo-list"></div>
+    <div class="memo-row">
+      <input id="memoInput" type="text" placeholder="예: 3:10 김다윤 오늘은 3:40에 탑승">
+      <button id="memoAddBtn" class="memo-add-btn" type="button">추가</button>
+    </div>
   </section>
 
   <!-- Parent notices for the selected date (from Firestore notices) -->
   <section class="card notice-card" id="noticeCard" hidden>
     <div class="notice-head">
       <div class="notice-title">📩 학부모 알림<span id="noticeCnt" class="notice-cnt">0</span></div>
-      <span class="notice-hint">탑승 체크는 직접</span>
+      <span class="notice-hint">메모·안탐 자동 반영</span>
     </div>
     <div id="noticeList" class="notice-list"></div>
   </section>
@@ -1277,13 +1361,113 @@ function noticeTagClass(type) {
   return 'ntag-gray';
 }
 
+// ---- 일일 메모: 저장값('·' 또는 줄바꿈 구분) ↔ 항목 배열 ----
+// 새 저장값은 줄바꿈('\n')으로 구분하고, 예전 한 줄 저장값('a · b')만 '·'로 나눈다.
+// (새 형식의 항목 안에 '·'가 들어 있어도 항목이 쪼개지지 않게)
+function parseMemos(raw) {
+  if (!raw) return [];
+  const s = String(raw);
+  const parts = s.includes('\n') ? s.split(/\r?\n/) : s.split(/\s*·\s*/);
+  return parts.map(x => x.trim()).filter(Boolean);
+}
+
+function joinMemos(items) {
+  const clean = (items || []).map(s => String(s).trim()).filter(Boolean);
+  const out = clean.join('\n');
+  // 항목 하나에 '·'가 들어 있으면 예전 구분자와 헷갈리지 않게 줄바꿈 저장으로 표시
+  return (!out.includes('\n') && out.includes('·')) ? out + '\n' : out;
+}
+
+// ---- 사이트 학부모 알림(notices) → 오늘 일일 메모·안탐 자동 반영 ----
+const AUTO_MEMO_PREFIX = '[사이트 알림] ';
+const AUTO_ABSENT_KEYWORDS = ['결석', '안탐', '도보', '미탑승'];
+
+function bareStudentName(raw) {
+  return String(raw || '').normalize('NFKC').replace(/\s+/g, '')
+    .replace(/^(?:[1-6]|중[1-3])(?=[가-힣])/, '')
+    .replace(/^(?:늘봄|돌봄|선경|신구대|지혜사랑|하차)/, '');
+}
+
+// 이름이 다른 낱말의 일부가 아닐 때만 본문에서 찾는다 ('신비한' 같은 오탐 방지)
+function textMentionsName(text, name) {
+  if (!text || !name || name.length < 2) return false;
+  let from = 0;
+  while (true) {
+    const i = text.indexOf(name, from);
+    if (i < 0) return false;
+    const before = i > 0 ? text[i - 1] : '';
+    const after = text[i + name.length] || '';
+    const beforeOk = !before || !/[가-힣]/.test(before);
+    const afterOk = !after || !/[가-힣]/.test(after) || '은는이가도요만랑와과의에선을를'.includes(after);
+    if (beforeOk && afterOk) return true;
+    from = i + name.length;
+  }
+}
+
+function noticeMatchedStudents(notice, roster) {
+  const out = [];
+  if (!notice || !Array.isArray(roster)) return out;
+  const seen = new Set();
+  const add = (student) => { if (student && !seen.has(student.id)) { seen.add(student.id); out.push(student); } };
+  // 1) 알림 학생명(앞 학년 숫자·선경/신구대 등 접두사 제외)과 명단 이름이 맞으면
+  roster.forEach(s => { if (noticeMatchesStudent(s, notice)) add(s); });
+  // 2) 알림 제목·본문에 명단 원생 이름이 직접 있으면 (2~4자 이름, 오탐 방지)
+  const text = `${notice.type || ''} ${notice.memo || ''}`;
+  roster.forEach(s => {
+    const bare = bareStudentName(s.name);
+    if (bare.length >= 2 && textMentionsName(text, bare)) add(s);
+  });
+  return out;
+}
+
+function noticeHasAbsentKeyword(notice) {
+  const t = `${notice && notice.type || ''} ${notice && notice.memo || ''}`;
+  return AUTO_ABSENT_KEYWORDS.some(k => {
+    let from = 0;
+    while (true) {
+      const i = t.indexOf(k, from);
+      if (i < 0) return false;
+      const tail = t.slice(i + k.length, i + k.length + 4);
+      if (!/^\s*(?:아님|아니|않|[xX])/.test(tail)) return true; // '결석 아님' 같은 부정은 제외
+      from = i + k.length;
+    }
+  });
+}
+
+// 이미 적용한 서명(applied)은 건너뛰고, 아직 안 쓴 알림만 후보로 만든다.
+function autoItemsFromNotices(notices, roster, applied, date) {
+  const done = applied instanceof Set ? applied : new Set(applied || []);
+  const out = [];
+  (notices || []).forEach(n => {
+    if (!n || !n.id) return;
+    const matched = noticeMatchedStudents(n, roster);
+    if (!matched.length) return;
+    const absent = noticeHasAbsentKeyword(n);
+    matched.forEach(student => {
+      const sig = `${n.id}::${student.id}`;
+      if (done.has(sig)) return;
+      const memo = String(n.memo || '').trim();
+      out.push({
+        sig,
+        studentId: student.id,
+        absent,
+        text: `${AUTO_MEMO_PREFIX}${displayName(student, date)} ${n.type || '알림'}${memo ? ' - ' + memo : ''}`
+      });
+    });
+  });
+  return out;
+}
+
 function normalizeRec(r) {
   const s = r && (r.status === 'done' || r.status === 'absent') ? r.status : 'wait';
-  return {
+  const out = {
     status: s,
     timeOverride: r && typeof r.timeOverride === 'string' ? r.timeOverride : '',
     at: r && typeof r.at === 'string' ? r.at : ''
   };
+  if (r && r.auto) out.auto = true;
+  if (r && r.manual) out.manual = true;
+  return out;
 }
 
 function sanitizeRoster(list) {
@@ -1341,10 +1525,13 @@ const seededRoster = {};
 let pendingMemo = null;
 let memoTimer = null;
 let authBusy = false;
+const dayLoaded = {};         // 'date|group' -> true (그 날짜·그룹 상태를 받은 뒤에만 알림 자동 반영)
+let noticeApplying = false;
 
 function rosterKey(grp) { return `eruda_v2_roster_${grp}`; }
 function recKey(date, grp, id) { return `eruda_v2_rec_${date}_${grp}_${id}`; }
 function memoKey(date, grp) { return `eruda_v2_memo_${date}_${grp}`; }
+function appliedKey(date, grp) { return `eruda_v2_memoapplied_${date}_${grp}`; }
 function dkey(date, grp) { return `${date}|${grp}`; }
 function dayBucket(date, grp) { return `day|${date}|${GRP_CODE[grp]}`; }
 function recDocId(date, grp, id) { return `${date}_${GRP_CODE[grp]}_${id}`; }
@@ -1362,7 +1549,19 @@ function loadRosterLocal(grp) {
 }
 function saveRosterLocal(grp, list) { try { localStorage.setItem(rosterKey(grp), JSON.stringify(list)); } catch (e) {} }
 function readMemoLocal(date, grp) { try { return localStorage.getItem(memoKey(date, grp)) || ''; } catch (e) { return ''; } }
-function writeMemoLocal(date, grp, v) { try { localStorage.setItem(memoKey(date, grp), v); } catch (e) {} }
+function writeMemoLocal(date, grp, v) { try { if (v) localStorage.setItem(memoKey(date, grp), v); else localStorage.removeItem(memoKey(date, grp)); } catch (e) {} }
+function readAppliedLocal(date, grp) {
+  try {
+    const a = JSON.parse(localStorage.getItem(appliedKey(date, grp)) || '[]');
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+function writeAppliedLocal(date, grp, list) {
+  try {
+    if (Array.isArray(list) && list.length) localStorage.setItem(appliedKey(date, grp), JSON.stringify(list));
+    else localStorage.removeItem(appliedKey(date, grp));
+  } catch (e) {}
+}
 function writeRecLocal(date, grp, id, rec) { try { localStorage.setItem(recKey(date, grp, id), JSON.stringify(rec)); } catch (e) {} }
 function removeRecLocal(date, grp, id) { try { localStorage.removeItem(recKey(date, grp, id)); } catch (e) {} }
 
@@ -1374,10 +1573,14 @@ function ensureDayLocal(date, grp) {
     list.forEach(s => {
       try {
         const raw = localStorage.getItem(recKey(date, grp, s.id));
-        if (raw) recs[s.id] = normalizeRec(JSON.parse(raw));
+        if (raw) {
+          const rec = normalizeRec(JSON.parse(raw));
+          if (!rec.auto) rec.manual = true;
+          recs[s.id] = rec;
+        }
       } catch (e) {}
     });
-    dayStates[key] = { recs, memo: readMemoLocal(date, grp) };
+    dayStates[key] = { recs, memo: readMemoLocal(date, grp), noticeApplied: readAppliedLocal(date, grp) };
   }
   return dayStates[key];
 }
@@ -1407,11 +1610,13 @@ function handleWriteError(err, label, localFallback) {
   }
 }
 
-function setRec(date, grp, id, patch) {
+function setRec(date, grp, id, patch, opts) {
   const key = dkey(date, grp);
-  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '' });
+  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '', noticeApplied: readAppliedLocal(date, grp) });
   const prev = st.recs[id] || { status: 'wait', timeOverride: '', at: '' };
-  const next = normalizeRec(Object.assign({}, prev, patch));
+  const isAuto = !!(opts && opts.auto);
+  // 사람이 직접 바꾼 기록은 manual, 사이트 알림으로 자동 표시한 기록은 auto 로 구분한다.
+  const next = normalizeRec(Object.assign({}, prev, patch, { auto: isAuto, manual: !isAuto }));
   st.recs[id] = next;
   if (syncMode === 'local' || !authUser) {
     writeRecLocal(date, grp, id, next);
@@ -1427,6 +1632,8 @@ function setRec(date, grp, id, patch) {
     status: next.status,
     timeOverride: next.timeOverride,
     at: next.at,
+    auto: next.auto === true,
+    manual: next.manual === true,
     updatedAt: new Date().toISOString(),
     updatedBy: authUser.uid
   }, { merge: true }).catch(e => handleWriteError(e, '탑승 체크 저장', () => {
@@ -1453,16 +1660,15 @@ function saveRoster(grp, list) {
   }).catch(e => handleWriteError(e, '명단 저장', () => saveRosterLocal(grp, list)));
 }
 
-function queueMemoWrite() {
-  const v = memoInput.value;
-  const key = dkey(curDate, curGroup);
-  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '' });
-  st.memo = v;
-  if (syncMode === 'local' || !authUser) {
-    writeMemoLocal(curDate, curGroup, v);
-    return;
-  }
-  pendingMemo = { date: curDate, grp: curGroup, value: v };
+// 일일 메모 항목 배열을 '\n'으로 합쳐 저장한다 (기존 '·' 저장값과 하위 호환).
+function saveMemoItems(date, grp, items) {
+  const key = dkey(date, grp);
+  const st = dayStates[key] || (dayStates[key] = { recs: {}, memo: '', noticeApplied: readAppliedLocal(date, grp) });
+  st.memo = joinMemos(items);
+  // 실시간 모드에서도 기기 미러를 최신으로 둔다 (스냅샷이 잠시 늦게 와도 메모가 사라지지 않게)
+  writeMemoLocal(date, grp, st.memo);
+  if (syncMode === 'local' || !authUser) return;
+  pendingMemo = { date, grp, value: st.memo, applied: (st.noticeApplied || []).slice() };
   clearTimeout(memoTimer);
   memoTimer = setTimeout(flushMemo, 700);
 }
@@ -1473,10 +1679,11 @@ function flushMemo() {
   const p = pendingMemo;
   pendingMemo = null;
   if (!p) return;
-  if (syncMode === 'local' || !authUser) {
+  const saveLocal = () => {
     writeMemoLocal(p.date, p.grp, p.value);
-    return;
-  }
+    if (Array.isArray(p.applied)) writeAppliedLocal(p.date, p.grp, p.applied);
+  };
+  if (syncMode === 'local' || !authUser) { saveLocal(); return; }
   const ref = F.doc(db, BOARD_COLLECTION, memoDocId(p.date, p.grp));
   F.setDoc(ref, {
     kind: 'memo',
@@ -1484,9 +1691,10 @@ function flushMemo() {
     date: p.date,
     groupCode: GRP_CODE[p.grp],
     memo: p.value,
+    noticeApplied: Array.isArray(p.applied) ? p.applied : [],
     updatedAt: new Date().toISOString(),
     updatedBy: authUser.uid
-  }, { merge: true }).catch(e => handleWriteError(e, '메모 저장', () => writeMemoLocal(p.date, p.grp, p.value)));
+  }, { merge: true }).catch(e => handleWriteError(e, '메모 저장', saveLocal));
 }
 
 // ---------- 실시간 구독 ----------
@@ -1543,6 +1751,7 @@ function subscribeRoster(grp) {
       if (document.getElementById('manageView').classList.contains('show')) renderManage();
     }
     renderSync();
+    applyNoticesToDay();
   }, err => {
     console.warn('roster listener', err && (err.code || err));
     if (String(err && err.code || '').includes('permission-denied')) enterLocalMode(err);
@@ -1552,24 +1761,52 @@ function subscribeRoster(grp) {
 
 function subscribeDay() {
   if (dayUnsub) { try { dayUnsub(); } catch (e) {} dayUnsub = null; }
-  if (syncMode === 'local') { daySubKey = ''; ensureDayLocal(curDate, curGroup); return; }
   const date = curDate, grp = curGroup;
   const key = dkey(date, grp);
   daySubKey = key;
+  delete dayLoaded[key];
+  if (syncMode === 'local') {
+    ensureDayLocal(date, grp);
+    dayLoaded[key] = true;
+    applyNoticesToDay();
+    return;
+  }
   const q = F.query(F.collection(db, BOARD_COLLECTION), F.where('bucket', '==', dayBucket(date, grp)));
   dayUnsub = F.onSnapshot(q, snap => {
     if (syncMode === 'local' || daySubKey !== key) return;
     const meta = metaOf(snap);
     syncMeta.day = meta;
     if (meta === 'server' && syncMode === 'connecting') syncMode = 'live';
-    const st = { recs: {}, memo: '' };
+    let hasMemoDoc = false;
+    const st = { recs: {}, memo: '', noticeApplied: [] };
     snap.docs.forEach(d => {
       const v = d.data();
-      if (v.kind === 'memo') st.memo = typeof v.memo === 'string' ? v.memo : '';
-      else if (v.kind === 'rec' && typeof v.studentId === 'string' && v.studentId) st.recs[v.studentId] = normalizeRec(v);
+      if (v.kind === 'memo') {
+        hasMemoDoc = true;
+        st.memo = typeof v.memo === 'string' ? v.memo : '';
+        if (Array.isArray(v.noticeApplied)) st.noticeApplied = v.noticeApplied.filter(x => typeof x === 'string');
+      } else if (v.kind === 'rec' && typeof v.studentId === 'string' && v.studentId) {
+        const rec = normalizeRec(v);
+        // auto 표시가 없는 기존 기록은 모두 사람이 직접 누른 기록으로 본다.
+        if (!rec.auto) rec.manual = true;
+        st.recs[v.studentId] = rec;
+      }
     });
+    const localApplied = readAppliedLocal(date, grp);
+    if (!hasMemoDoc) {
+      // 공유 메모 문서가 아직 없으면 이 기기에 저장된 메모를 이어 쓴다.
+      st.memo = readMemoLocal(date, grp);
+      st.noticeApplied = localApplied;
+    } else {
+      st.noticeApplied = Array.from(new Set([...st.noticeApplied, ...localApplied]));
+    }
     dayStates[key] = st;
-    if (dkey(curDate, curGroup) === key) { renderTop(false); renderStripAndList(); }
+    dayLoaded[key] = true;
+    if (dkey(curDate, curGroup) === key) {
+      renderTop(false);
+      renderStripAndList();
+      applyNoticesToDay();
+    }
     renderSync();
   }, err => {
     console.warn('day listener', err && (err.code || err));
@@ -1597,6 +1834,7 @@ function subscribeNotices() {
       notices.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       renderNoticeCard();
       renderStripAndList();
+      applyNoticesToDay();
     }, err => {
       console.warn('notices listener', err && (err.code || err));
       if (noticeSubDate === date) { notices = []; renderNoticeCard(); renderStripAndList(); }
@@ -1612,11 +1850,13 @@ function reloadLocalState() {
   roster = rosterByGrp[curGroup] || [];
   Object.keys(dayStates).forEach(k => delete dayStates[k]);
   ensureDayLocal(curDate, curGroup);
+  dayLoaded[dkey(curDate, curGroup)] = true;
   renderTop(true);
   renderStripAndList();
   renderNoticeCard();
   if (document.getElementById('manageView').classList.contains('show')) renderManage();
   renderSync();
+  applyNoticesToDay();
 }
 
 // Firestore 규칙에 shuttleBoard 권한이 아직 없을 때: 이 기기에만 저장하는 모드로 전환
@@ -1635,6 +1875,9 @@ function enterLocalMode(err) {
 const dateInput = document.getElementById('dateInput');
 const dayPill = document.getElementById('dayPill');
 const memoInput = document.getElementById('memoInput');
+const memoCountEl = document.getElementById('memoCount');
+const memoListEl = document.getElementById('memoList');
+const memoAddBtn = document.getElementById('memoAddBtn');
 
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -1695,9 +1938,95 @@ function renderSync() {
 function renderTop(forceMemo) {
   dateInput.value = curDate;
   dayPill.textContent = dayChar(curDate);
-  if (forceMemo || document.activeElement !== memoInput) memoInput.value = getMemo(curDate, curGroup);
+  if (forceMemo && memoInput) memoInput.value = '';
+  renderMemos();
   document.getElementById('grpShuttle').classList.toggle('active', curGroup === '차량운행');
   document.getElementById('grpVacation').classList.toggle('active', curGroup === '방학');
+}
+
+// 일일 메모: 저장값('·' 또는 줄바꿈)을 항목별 별도 줄 카드로 보여 준다.
+function renderMemos() {
+  const items = parseMemos(getMemo(curDate, curGroup));
+  if (memoCountEl) memoCountEl.textContent = items.length ? `${items.length}건` : '';
+  if (!memoListEl) return;
+  if (!items.length) {
+    memoListEl.innerHTML = '';
+    memoListEl.style.display = 'none';
+    return;
+  }
+  memoListEl.style.display = 'flex';
+  memoListEl.innerHTML = items.map((txt, idx) =>
+    `<div class="memo-item"><span class="memo-item-text">• ${esc(txt)}</span><button class="memo-del" type="button" data-idx="${idx}" aria-label="메모 삭제">×</button></div>`
+  ).join('');
+}
+
+function addMemoFromInput() {
+  const raw = (memoInput.value || '').trim();
+  if (!raw) return;
+  const parts = parseMemos(raw);
+  if (!parts.length) return;
+  const cur = parseMemos(getMemo(curDate, curGroup));
+  parts.forEach(p => cur.push(p));
+  saveMemoItems(curDate, curGroup, cur);
+  memoInput.value = '';
+  renderMemos();
+}
+
+function deleteMemoAt(idx) {
+  const cur = parseMemos(getMemo(curDate, curGroup));
+  if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return;
+  cur.splice(idx, 1);
+  saveMemoItems(curDate, curGroup, cur);
+  renderMemos();
+}
+
+// 사이트 학부모 알림(notices)을 오늘 일일 메모에 한 번만 자동 추가하고,
+// 결석·안탐·도보·미탑승 같이 확실한 알림이면 그 원생을 자동으로 '안탐' 표시한다.
+// 이미 사람이 직접 바꾼 기록(manual · 시간변경)은 절대 덮어쓰지 않는다.
+function applyNoticesToDay() {
+  if (noticeApplying) return false;
+  if (noticeSubDate !== curDate) return false;
+  const date = curDate, grp = curGroup, key = dkey(date, grp);
+  if (!dayLoaded[key]) return false;
+  const st = dayStates[key];
+  if (!st || !Array.isArray(roster) || !roster.length || !notices.length) return false;
+  if (!Array.isArray(st.noticeApplied)) st.noticeApplied = readAppliedLocal(date, grp);
+  const appliedSet = new Set(st.noticeApplied);
+  const candidates = autoItemsFromNotices(notices, roster, appliedSet, date);
+  if (!candidates.length) return false;
+  noticeApplying = true;
+  try {
+    let memoChanged = false;
+    let recChanged = false;
+    const items = parseMemos(st.memo || '');
+    candidates.forEach(c => {
+      if (!appliedSet.has(c.sig)) { appliedSet.add(c.sig); st.noticeApplied.push(c.sig); }
+      if (!items.includes(c.text)) { items.push(c.text); memoChanged = true; }
+      if (c.absent) {
+        const cur = getRec(date, grp, c.studentId);
+        // 사람이 직접 바꾼 기록(manual) · 시간 변경 · 이미 처리된 기록은 건드리지 않는다.
+        if (!cur.manual && !cur.auto && !cur.timeOverride && cur.status === 'wait') {
+          setRec(date, grp, c.studentId, { status: 'absent', at: '알림' }, { auto: true });
+          recChanged = true;
+        }
+      }
+    });
+    if (memoChanged) {
+      st.memo = joinMemos(items);
+      writeMemoLocal(date, grp, st.memo);
+    }
+    writeAppliedLocal(date, grp, st.noticeApplied);
+    if (syncMode !== 'local' && authUser) {
+      pendingMemo = { date, grp, value: st.memo || '', applied: st.noticeApplied.slice() };
+      clearTimeout(memoTimer);
+      memoTimer = setTimeout(flushMemo, 300);
+    }
+    renderMemos();
+    if (recChanged) renderStripAndList();
+    return true;
+  } finally {
+    noticeApplying = false;
+  }
 }
 
 function renderNoticeCard() {
@@ -2249,8 +2578,10 @@ function teardownSession() {
   pendingMemo = null;
   clearTimeout(memoTimer); memoTimer = null;
   Object.keys(dayStates).forEach(k => delete dayStates[k]);
+  Object.keys(dayLoaded).forEach(k => delete dayLoaded[k]);
   Object.keys(rosterByGrp).forEach(k => { rosterByGrp[k] = null; });
   Object.keys(seededRoster).forEach(k => delete seededRoster[k]);
+  noticeApplying = false;
   roster = [];
   notices = [];
   appRoot.hidden = true;
@@ -2277,6 +2608,7 @@ function startBoard(u, profile) {
   syncMode = 'connecting';
   syncMeta = { roster: '', day: '' };
   Object.keys(dayStates).forEach(k => delete dayStates[k]);
+  Object.keys(dayLoaded).forEach(k => delete dayLoaded[k]);
   Object.keys(rosterByGrp).forEach(k => { rosterByGrp[k] = null; });
   roster = [];
   notices = [];
@@ -2325,9 +2657,20 @@ document.getElementById('prevDay').addEventListener('click', () => goDate(shiftD
 document.getElementById('nextDay').addEventListener('click', () => goDate(shiftDate(curDate, 1)));
 dateInput.addEventListener('change', () => goDate(dateInput.value || todayStr()));
 
-memoInput.addEventListener('input', queueMemoWrite);
+if (memoAddBtn) memoAddBtn.addEventListener('click', addMemoFromInput);
+memoInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    addMemoFromInput();
+  }
+});
 memoInput.addEventListener('blur', flushMemo);
 window.addEventListener('pagehide', flushMemo);
+if (memoListEl) memoListEl.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('.memo-del') : null;
+  if (!btn) return;
+  deleteMemoAt(Number(btn.getAttribute('data-idx')));
+});
 
 document.getElementById('searchInput').addEventListener('input', (e) => {
   searchQ = e.target.value;
@@ -2460,13 +2803,14 @@ document.getElementById('tabCopy').addEventListener('click', () => {
     if (info.isChanged) changed.push(`${s.name}→${info.slot}`);
   });
   const noticeLines = notices.map(n => `${n.name} ${n.type}${n.memo ? ' - ' + n.memo : ''}`);
+  const memoItems = parseMemos(getMemo(curDate, curGroup));
   const text = [
     `[${curGroup} ${curDate} (${dayChar(curDate)})]`,
     `탑승완료: ${done.length}명${done.length ? ' - ' + done.join(', ') : ''}`,
     `안탐: ${absent.length}명${absent.length ? ' - ' + absent.join(', ') : ''}`,
     changed.length ? `시간변경: ${changed.join(', ')}` : '',
     noticeLines.length ? `학부모 알림 ${noticeLines.length}건: ${noticeLines.join(' / ')}` : '',
-    memoInput.value ? `메모: ${memoInput.value}` : ''
+    memoItems.length ? `메모:\n${memoItems.map(m => '- ' + m).join('\n')}` : ''
   ].filter(Boolean).join('\n');
 
   const ta = document.getElementById('copyText');
