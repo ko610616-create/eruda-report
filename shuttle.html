@@ -233,6 +233,33 @@ body {
   white-space: pre-wrap;
 }
 
+/* 사이트 학부모 알림 메모: 배지 · 굵은 이름 · 유형 태그로 한눈에 */
+.memo-item-text.memo-notice {
+  display: block;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.memo-notice-badge {
+  display: inline-block;
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.memo-notice-name {
+  font-weight: 900;
+  color: var(--text);
+}
+
+.memo-notice-body {
+  color: var(--text);
+  opacity: 0.9;
+}
+
 .memo-del {
   flex-shrink: 0;
   border: none;
@@ -901,7 +928,7 @@ textarea.bulk-box {
   <section class="card notice-card" id="noticeCard" hidden>
     <div class="notice-head">
       <div class="notice-title">📩 학부모 알림<span id="noticeCnt" class="notice-cnt">0</span></div>
-      <span class="notice-hint">메모·안탐 자동 반영</span>
+      <span class="notice-hint" id="noticeHint">메모·안탐 자동 반영</span>
     </div>
     <div id="noticeList" class="notice-list"></div>
   </section>
@@ -973,7 +1000,32 @@ textarea.bulk-box {
     <div id="sheetGrid" class="chip-grid"></div>
     <div style="display:flex; gap:8px;">
       <button id="sheetRestore" class="btn" type="button" style="flex:1;">원래 시간으로</button>
+      <button id="sheetEditRoster" class="btn btn-yellow" type="button" style="flex:1;">명단 수정</button>
       <button id="sheetAbsent" class="btn btn-red" type="button" style="flex:1;">오늘 안탐</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1-tap Roster Edit Bottom Sheet -->
+<div id="editSheet" class="sheet-backdrop">
+  <div class="sheet">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h3 id="editSheetTitle">명단 수정</h3>
+      <button id="editClose" class="btn" type="button" style="min-height:38px; padding:0 12px;">닫기</button>
+    </div>
+    <div class="field-row">
+      <input id="editName" type="text" placeholder="이름 (예: 4김보겸)">
+      <input id="editTag" type="text" placeholder="구분 (늘봄/돌봄/선경)">
+    </div>
+    <div class="field-row">
+      <input id="editSched" type="text" placeholder="기본시간 (예: 월금 3:10 수목 5교시)">
+    </div>
+    <div class="field-row">
+      <input id="editMemo" type="text" placeholder="메모 (선택)">
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button id="editDeleteBtn" class="btn btn-red" type="button" style="min-width:80px;">삭제</button>
+      <button id="editSaveBtn" class="btn btn-yellow" type="button" style="flex:1;">저장</button>
     </div>
   </div>
 </div>
@@ -1382,6 +1434,27 @@ function joinMemos(items) {
 const AUTO_MEMO_PREFIX = '[사이트 알림] ';
 const AUTO_ABSENT_KEYWORDS = ['결석', '안탐', '도보', '미탑승'];
 
+// 오늘(date) 실제로 차량을 타는 원생인지 — 차량운행 명단(roster) 안에서
+// 오늘 요일 기준 시간표가 '오늘없음'·'지정없음'·'미지정'·'없음'이 아니면 탑승.
+// (신구대·선경·지혜사랑·뮤엠 태그 폴백은 mapToRunTime 이 정상 시간으로 바꿔 준다.)
+const NO_RIDE_SLOTS = new Set(['오늘없음', '오늘 없음', '없음', '미지정', '지정없음', '']);
+function ridesToday(student, date) {
+  if (!student) return false;
+  const dow = dayChar(date || todayStr());
+  const def = resolveDefaultSlot(student.sched || '', dow);
+  const mapped = mapToRunTime(def, student, dow);
+  const label = String(mapped == null ? '' : mapped).trim();
+  return !!label && !NO_RIDE_SLOTS.has(label);
+}
+
+// 학부모 알림 본문의 줄바꿈은 공백 한 칸으로 합친다 — 알림 1건 = 메모 카드 1장
+function normalizeNoticeMemo(memo) {
+  return String(memo == null ? '' : memo)
+    .replace(/\s*\r?\n+\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function bareStudentName(raw) {
   return String(raw || '').normalize('NFKC').replace(/\s+/g, '')
     .replace(/^(?:[1-6]|중[1-3])(?=[가-힣])/, '')
@@ -1435,6 +1508,7 @@ function noticeHasAbsentKeyword(notice) {
 }
 
 // 이미 적용한 서명(applied)은 건너뛰고, 아직 안 쓴 알림만 후보로 만든다.
+// 오늘 차량표(현재 그룹 roster)에 있고 오늘 실제로 타는 원생 알림만 반영한다.
 function autoItemsFromNotices(notices, roster, applied, date) {
   const done = applied instanceof Set ? applied : new Set(applied || []);
   const out = [];
@@ -1443,10 +1517,11 @@ function autoItemsFromNotices(notices, roster, applied, date) {
     const matched = noticeMatchedStudents(n, roster);
     if (!matched.length) return;
     const absent = noticeHasAbsentKeyword(n);
+    const memo = normalizeNoticeMemo(n.memo);
     matched.forEach(student => {
+      if (!ridesToday(student, date)) return; // 다른 요일·오늘 없는 원생 제외
       const sig = `${n.id}::${student.id}`;
       if (done.has(sig)) return;
-      const memo = String(n.memo || '').trim();
       out.push({
         sig,
         studentId: student.id,
@@ -1456,6 +1531,81 @@ function autoItemsFromNotices(notices, roster, applied, date) {
     });
   });
   return out;
+}
+
+// 학부모 알림 카드(목록)에 보여 줄 알림: 오늘 차량표 원생이 하나라도 해당되는 건만
+function noticesForDay(notices, roster, date) {
+  const rows = Array.isArray(notices) ? notices : [];
+  if (!Array.isArray(roster) || !roster.length) return rows.slice();
+  return rows.filter(n => noticeMatchedStudents(n, roster).some(s => ridesToday(s, date)));
+}
+
+// 예전 버그(알림 본문 줄바꿈을 메모 구분자로 쪼개 저장)로 찢어진 [사이트 알림] 연속 조각을
+// 실제 notices 본문과 정확히 이어질 때만 바로 앞 카드에 합친다.
+// (사용자가 직접 적은 메모는 실제 알림 본문 조각과 일치하지 않으므로 합쳐지지 않는다.)
+function reconcileNoticeMemoItems(items, notices, roster, date) {
+  const list = Array.isArray(items) ? items.slice() : [];
+  if (!list.length || !Array.isArray(notices) || !notices.length) return { items: list, changed: false };
+
+  // (학생 표시이름 + 유형) → 그 알림의 정규화 본문 후보들
+  const bodies = new Map();
+  notices.forEach(n => {
+    if (!n || !n.id) return;
+    const nm = normalizeNoticeMemo(n.memo);
+    if (!nm) return;
+    const matched = noticeMatchedStudents(n, roster);
+    matched.forEach(student => {
+      if (!ridesToday(student, date)) return;
+      const header = `${AUTO_MEMO_PREFIX}${displayName(student, date)} ${n.type || '알림'}`;
+      if (!bodies.has(header)) bodies.set(header, []);
+      bodies.get(header).push(nm);
+    });
+  });
+  if (!bodies.size) return { items: list, changed: false };
+
+  const out = [];
+  let changed = false;
+  for (let i = 0; i < list.length; i++) {
+    const txt = String(list[i]);
+    if (!txt.startsWith(AUTO_MEMO_PREFIX)) { out.push(list[i]); continue; }
+    const rest = txt.slice(AUTO_MEMO_PREFIX.length);
+    const dash = rest.indexOf(' - ');
+    const header = AUTO_MEMO_PREFIX + (dash >= 0 ? rest.slice(0, dash) : rest);
+    const candidates = bodies.get(header);
+    if (!candidates) { out.push(list[i]); continue; }
+    const acc0 = dash >= 0 ? normalizeNoticeMemo(rest.slice(dash + 3)) : '';
+
+    let picked = null;
+    let nextIdx = i + 1;
+    for (const nm of candidates) {
+      if (acc0 && !nm.startsWith(acc0)) continue;
+      if (!acc0 && !nm) continue;
+      let acc = acc0;
+      let j = i + 1;
+      let merged = false;
+      while (j < list.length) {
+        const nxt = String(list[j]);
+        if (nxt.startsWith(AUTO_MEMO_PREFIX)) break; // 다음 알림 카드부터는 건드리지 않는다
+        const frag = normalizeNoticeMemo(nxt);
+        if (!frag) break;
+        const joined = acc ? acc + ' ' + frag : frag;
+        if (!nm.startsWith(joined)) break;
+        acc = joined;
+        merged = true;
+        j++;
+      }
+      // 본문 전체를 다 채웠거나, 이어지는 조각이 실제 알림 본문과 맞을 때만 병합
+      if (merged && acc.length > acc0.length) { picked = nm; nextIdx = j; break; }
+    }
+    if (picked) {
+      out.push(`${header} - ${picked}`);
+      changed = true;
+      i = nextIdx - 1;
+    } else {
+      out.push(list[i]);
+    }
+  }
+  return { items: out, changed };
 }
 
 function normalizeRec(r) {
@@ -1747,6 +1897,7 @@ function subscribeRoster(grp) {
     }
     if (grp === curGroup) {
       roster = rosterByGrp[grp] || [];
+      renderNoticeCard();
       renderStripAndList();
       if (document.getElementById('manageView').classList.contains('show')) renderManage();
     }
@@ -1825,6 +1976,7 @@ function isParentNotice(n) {
 function subscribeNotices() {
   if (noticeUnsub) { try { noticeUnsub(); } catch (e) {} noticeUnsub = null; }
   const date = curDate;
+  if (noticeSubDate !== date) { notices = []; renderNoticeCard(); }
   noticeSubDate = date;
   try {
     const q = F.query(F.collection(db, 'notices'), F.where('date', '==', date));
@@ -1945,8 +2097,58 @@ function renderTop(forceMemo) {
 }
 
 // 일일 메모: 저장값('·' 또는 줄바꿈)을 항목별 별도 줄 카드로 보여 준다.
+// 예전에 쪼개져 저장된 학부모 알림 조각은 실제 notices 본문과 맞을 때만 합쳐 저장한다.
+function reconcileStoredMemo(date, grp) {
+  const st = dayStates[dkey(date, grp)];
+  const items = parseMemos(st ? (st.memo || '') : getMemo(date, grp));
+  if (!st || date !== curDate || noticeSubDate !== date || !notices.length
+      || !Array.isArray(roster) || !roster.length) return { items, changed: false };
+  const res = reconcileNoticeMemoItems(items, notices, roster, date);
+  if (!res.changed) return res;
+  st.memo = joinMemos(res.items);
+  writeMemoLocal(date, grp, st.memo);
+  if (syncMode !== 'local' && authUser) {
+    pendingMemo = {
+      date, grp, value: st.memo || '',
+      applied: Array.isArray(st.noticeApplied) ? st.noticeApplied.slice() : readAppliedLocal(date, grp)
+    };
+    clearTimeout(memoTimer);
+    memoTimer = setTimeout(flushMemo, 300);
+  }
+  return res;
+}
+
+// '[사이트 알림] 이름 유형 - 본문' 을 배지·굵은 이름·유형 태그로 나눠 보여 준다.
+function memoNoticeParts(txt) {
+  const s = String(txt || '');
+  if (!s.startsWith(AUTO_MEMO_PREFIX)) return null;
+  const rest = s.slice(AUTO_MEMO_PREFIX.length);
+  const dash = rest.indexOf(' - ');
+  const header = dash >= 0 ? rest.slice(0, dash) : rest;
+  const body = dash >= 0 ? rest.slice(dash + 3) : '';
+  let name = header;
+  let type = '';
+  for (const t of [...NOTICE_TYPES, '알림']) {
+    if (header.endsWith(' ' + t) && header.length > t.length + 1) {
+      name = header.slice(0, -(t.length + 1));
+      type = t;
+      break;
+    }
+  }
+  return { name, type, body };
+}
+
+function memoItemHtml(txt) {
+  const p = memoNoticeParts(txt);
+  if (!p) return `<span class="memo-item-text">• ${esc(txt)}</span>`;
+  return `<span class="memo-item-text memo-notice"><span class="memo-notice-badge">사이트 알림</span> <strong class="memo-notice-name">${esc(p.name)}</strong>`
+    + (p.type ? ` <span class="ntag ${noticeTagClass(p.type)} memo-notice-type">${esc(p.type)}</span>` : '')
+    + (p.body ? ` <span class="memo-notice-body">${esc(p.body)}</span>` : '')
+    + `</span>`;
+}
+
 function renderMemos() {
-  const items = parseMemos(getMemo(curDate, curGroup));
+  const items = reconcileStoredMemo(curDate, curGroup).items;
   if (memoCountEl) memoCountEl.textContent = items.length ? `${items.length}건` : '';
   if (!memoListEl) return;
   if (!items.length) {
@@ -1956,7 +2158,7 @@ function renderMemos() {
   }
   memoListEl.style.display = 'flex';
   memoListEl.innerHTML = items.map((txt, idx) =>
-    `<div class="memo-item"><span class="memo-item-text">• ${esc(txt)}</span><button class="memo-del" type="button" data-idx="${idx}" aria-label="메모 삭제">×</button></div>`
+    `<div class="memo-item">${memoItemHtml(txt)}<button class="memo-del" type="button" data-idx="${idx}" aria-label="메모 삭제">×</button></div>`
   ).join('');
 }
 
@@ -1965,7 +2167,7 @@ function addMemoFromInput() {
   if (!raw) return;
   const parts = parseMemos(raw);
   if (!parts.length) return;
-  const cur = parseMemos(getMemo(curDate, curGroup));
+  const cur = reconcileStoredMemo(curDate, curGroup).items.slice();
   parts.forEach(p => cur.push(p));
   saveMemoItems(curDate, curGroup, cur);
   memoInput.value = '';
@@ -1973,7 +2175,7 @@ function addMemoFromInput() {
 }
 
 function deleteMemoAt(idx) {
-  const cur = parseMemos(getMemo(curDate, curGroup));
+  const cur = reconcileStoredMemo(curDate, curGroup).items.slice();
   if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return;
   cur.splice(idx, 1);
   saveMemoItems(curDate, curGroup, cur);
@@ -1991,12 +2193,19 @@ function applyNoticesToDay() {
   const st = dayStates[key];
   if (!st || !Array.isArray(roster) || !roster.length || !notices.length) return false;
   if (!Array.isArray(st.noticeApplied)) st.noticeApplied = readAppliedLocal(date, grp);
-  const appliedSet = new Set(st.noticeApplied);
-  const candidates = autoItemsFromNotices(notices, roster, appliedSet, date);
-  if (!candidates.length) return false;
   noticeApplying = true;
   try {
-    let memoChanged = false;
+    // 1) 예전 버그로 찢어져 저장된 학부모 알림 연속 줄을 실제 알림 본문과 맞을 때만 합친다.
+    const rec = reconcileNoticeMemoItems(parseMemos(st.memo || ''), notices, roster, date);
+    let memoChanged = rec.changed;
+    if (rec.changed) {
+      st.memo = joinMemos(rec.items);
+      writeMemoLocal(date, grp, st.memo);
+    }
+    // 2) 아직 적용하지 않은 알림 후보 — 오늘 차량표(roster)에 있고 오늘 타는 원생만.
+    const appliedSet = new Set(st.noticeApplied);
+    const candidates = autoItemsFromNotices(notices, roster, appliedSet, date);
+    if (!candidates.length && !memoChanged) return false;
     let recChanged = false;
     const items = parseMemos(st.memo || '');
     candidates.forEach(c => {
@@ -2034,14 +2243,18 @@ function renderNoticeCard() {
   const cntEl = document.getElementById('noticeCnt');
   const listEl = document.getElementById('noticeList');
   if (!card || !listEl || !cntEl) return;
-  if (!notices.length) {
+  const rows = noticesForDay(notices, roster, curDate);
+  if (!rows.length) {
     card.hidden = true;
+    cntEl.textContent = '0';
     listEl.innerHTML = '';
     return;
   }
   card.hidden = false;
-  cntEl.textContent = String(notices.length);
-  listEl.innerHTML = notices.map(n => `
+  cntEl.textContent = String(rows.length);
+  const hintEl = document.getElementById('noticeHint');
+  if (hintEl) hintEl.textContent = `오늘 차량 해당 ${rows.length}건 · 메모·안탐 자동 반영`;
+  listEl.innerHTML = rows.map(n => `
     <div class="notice-row">
       <span class="notice-who">${esc(n.name)}</span>
       <span class="ntag ${noticeTagClass(n.type)}">${esc(n.type)}</span>
@@ -2061,7 +2274,7 @@ function renderStripAndList() {
     else {
       slotCounts[info.slot] = (slotCounts[info.slot] || 0) + 1;
     }
-    const ns = noticesForStudent(s, notices);
+    const ns = ridesToday(s, curDate) ? noticesForStudent(s, notices) : [];
     return { s, ...info, ns };
   });
 
@@ -2390,32 +2603,44 @@ function closeTimeSheet() {
   editingStudentId = null;
 }
 
+// 명단 편집 바텀시트 (행을 바로 탭 → 이름·구분·기본시간·메모 저장/삭제)
+let editingRosterId = null;
+
+function openEditSheet(student) {
+  if (!student) return;
+  editingRosterId = student.id;
+  document.getElementById('editSheetTitle').textContent = `${student.name} 수정`;
+  document.getElementById('editName').value = student.name || '';
+  document.getElementById('editTag').value = student.tag || '';
+  document.getElementById('editSched').value = student.sched || '';
+  document.getElementById('editMemo').value = student.memo || '';
+  document.getElementById('editSheet').classList.add('show');
+}
+
+function closeEditSheet() {
+  document.getElementById('editSheet').classList.remove('show');
+  editingRosterId = null;
+}
+
 function renderManage() {
   document.getElementById('totalCnt').textContent = roster.length;
   const ml = document.getElementById('manageList');
   ml.innerHTML = '';
   roster.forEach(s => {
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:11px; background:var(--bg); border:1px solid var(--line);';
-    row.innerHTML = `
-        <div style="min-width:0; flex:1;">
-          <div style="font-size:14px; font-weight:800;">${esc(s.name)} ${s.tag ? `<span style="color:var(--muted); font-weight:600;">${esc(s.tag)}</span>` : ''}</div>
-          <div style="font-size:12px; color:var(--muted);">${esc(s.sched || '시간 미지정')}${s.memo ? ' · ' + esc(s.memo) : ''}</div>
-        </div>
+    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:11px; background:var(--bg); border:1px solid var(--line); cursor:pointer;';
+    const info = document.createElement('div');
+    info.style.cssText = 'min-width:0; flex:1;';
+    info.innerHTML = `
+        <div style="font-size:14px; font-weight:800;">${esc(s.name)} ${s.tag ? `<span style="color:var(--muted); font-weight:600;">${esc(s.tag)}</span>` : ''}</div>
+        <div style="font-size:12px; color:var(--muted);">${esc(s.sched || '시간 미지정')}${s.memo ? ' · ' + esc(s.memo) : ''}</div>
       `;
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'btn btn-red';
-    del.style.minHeight = '36px';
-    del.style.padding = '0 10px';
-    del.textContent = '삭제';
-    del.addEventListener('click', () => {
-      const next = roster.filter(x => x.id !== s.id);
-      saveRoster(curGroup, next);
-      renderManage();
-      renderStripAndList();
-    });
-    row.appendChild(del);
+    row.addEventListener('click', () => openEditSheet(s));
+    const editHint = document.createElement('span');
+    editHint.textContent = '수정';
+    editHint.style.cssText = 'flex-shrink:0; font-size:12px; font-weight:800; color:var(--muted); padding:4px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--line);';
+    row.appendChild(info);
+    row.appendChild(editHint);
     ml.appendChild(row);
   });
 }
@@ -2635,6 +2860,7 @@ function switchGroup(grp) {
   curFilter = 'ALL';
   subscribeDay();
   renderTop(true);
+  renderNoticeCard();
   renderStripAndList();
   if (document.getElementById('manageView').classList.contains('show')) renderManage();
 }
@@ -2720,6 +2946,46 @@ document.getElementById('sheetRestore').addEventListener('click', () => {
   showToast('원래 시간으로 돌렸어요');
 });
 
+document.getElementById('sheetEditRoster').addEventListener('click', () => {
+  const id = editingStudentId;
+  const st = roster.find(x => x.id === id);
+  closeTimeSheet();
+  if (st) openEditSheet(st);
+});
+
+document.getElementById('editClose').addEventListener('click', closeEditSheet);
+document.getElementById('editSheet').addEventListener('click', (e) => {
+  if (e.target.id === 'editSheet') closeEditSheet();
+});
+
+document.getElementById('editSaveBtn').addEventListener('click', () => {
+  if (!editingRosterId) return;
+  const name = document.getElementById('editName').value.trim();
+  if (!name) { showToast('이름을 입력해 주세요'); return; }
+  const tag = document.getElementById('editTag').value.trim();
+  const sched = document.getElementById('editSched').value.trim();
+  const memo = document.getElementById('editMemo').value.trim();
+  const next = roster.map(x => x.id === editingRosterId ? Object.assign({}, x, { name, tag, sched, memo }) : x);
+  roster = next;
+  saveRoster(curGroup, next);
+  closeEditSheet();
+  renderManage();
+  renderStripAndList();
+  showToast(`${name} 저장했어요`);
+});
+
+document.getElementById('editDeleteBtn').addEventListener('click', () => {
+  if (!editingRosterId) return;
+  const st = roster.find(x => x.id === editingRosterId);
+  const next = roster.filter(x => x.id !== editingRosterId);
+  roster = next;
+  saveRoster(curGroup, next);
+  closeEditSheet();
+  renderManage();
+  renderStripAndList();
+  showToast(st ? `${st.name} 삭제했어요` : '삭제했어요');
+});
+
 document.getElementById('sheetAbsent').addEventListener('click', () => {
   if (!editingStudentId) return;
   setRec(curDate, curGroup, editingStudentId, { status: 'absent', at: nowTime() });
@@ -2802,8 +3068,8 @@ document.getElementById('tabCopy').addEventListener('click', () => {
     if (info.rec.status === 'absent') absent.push(s.name);
     if (info.isChanged) changed.push(`${s.name}→${info.slot}`);
   });
-  const noticeLines = notices.map(n => `${n.name} ${n.type}${n.memo ? ' - ' + n.memo : ''}`);
-  const memoItems = parseMemos(getMemo(curDate, curGroup));
+  const noticeLines = noticesForDay(notices, roster, curDate).map(n => `${n.name} ${n.type}${n.memo ? ' - ' + normalizeNoticeMemo(n.memo) : ''}`);
+  const memoItems = reconcileStoredMemo(curDate, curGroup).items;
   const text = [
     `[${curGroup} ${curDate} (${dayChar(curDate)})]`,
     `탑승완료: ${done.length}명${done.length ? ' - ' + done.join(', ') : ''}`,
