@@ -479,9 +479,10 @@ body {
 .s-memo {
   font-size: 12px;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
 }
 
 .time-chip {
@@ -1327,9 +1328,12 @@ const INITIAL_ROSTER = [
   { id: 'r56', name: '하차 이채아', tag: '하차', sched: '화수 3단지후문', memo: '' }
 ];
 
-// 방학차량표 (방학 그룹) — 2026-12-28 최은찬 방학차량: 월·금 1시부 / 화·수·목 2시부 / 집앞 탑승
+// 방학차량표 (방학 그룹) — 2026-12-28 방학차량부터
+//   2최은찬: 월·금 1시부 / 화·수·목 2시부 / 집앞 탑승
+//   2권지윤: 화·목 2시부 / 금 1시부 / 등원 화·목 래미안상가·금 수자인어린이집, 하원 모두 수자인어린이집
 const INITIAL_VACATION_ROSTER = [
-  { id: 'r24', name: '2최은찬', tag: '', sched: '월금 1시부 화수목 2시부', memo: '집앞' }
+  { id: 'r24', name: '2최은찬', tag: '', sched: '월금 1시부 화수목 2시부', memo: '집앞' },
+  { id: 'r11', name: '2권지윤', tag: '', sched: '화목 2시부 금 1시부', memo: '등원 화목 래미안상가·금 수자인어린이집 / 하원 모두 수자인어린이집' }
 ];
 
 function pad2(n) { return String(n).padStart(2, '0'); }
