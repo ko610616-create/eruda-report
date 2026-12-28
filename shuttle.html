@@ -416,7 +416,7 @@ body {
   padding: 9px 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .s-card.is-done {
@@ -520,6 +520,27 @@ body {
 
 .s-card.is-done .act-ride { background: var(--green); border-color: var(--green); color: #052e16; }
 .s-card.is-absent .act-abs { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* 체크판 카드의 바로 수정 버튼 (2026-12-28) */
+.s-edit-btn {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 44px;
+  min-width: 42px;
+  padding: 0 5px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.s-edit-btn:active {
+  filter: brightness(0.94);
+}
 
 /* Bottom sheet for 1-tap time override */
 .sheet-backdrop {
@@ -718,14 +739,21 @@ textarea.bulk-box {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  column-gap: 6px;
   padding: 6px 4px 2px;
 }
 .slot-group-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 5px;
+  row-gap: 4px;
   min-width: 0;
+}
+.slot-group-hdr > .slot-batch-btn {
+  margin-left: auto;
 }
 .slot-group-title {
   font-size: 15px;
@@ -754,6 +782,27 @@ textarea.bulk-box {
   cursor: pointer;
   white-space: nowrap;
 }
+/* 시간대 머리글의 ＋ 명단추가 버튼 (shuttle.html 2026-12-28 반영) */
+.slot-add-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.slot-add-btn:active {
+  filter: brightness(0.94);
+}
+[hidden] {
+  display: none !important;
+}
 .slot-group.is-off {
   opacity: 0.72;
 }
@@ -776,11 +825,11 @@ textarea.bulk-box {
   color: var(--muted);
   font-size: 16px;
   line-height: 1;
-  width: 28px;
-  min-width: 28px;
+  width: 24px;
+  min-width: 24px;
   min-height: 44px;
   padding: 0;
-  margin-left: -4px;
+  margin-left: -5px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -871,26 +920,6 @@ textarea.bulk-box {
 
 .s-card.has-notice:not(.is-done):not(.is-absent) { border-color: #f0b429; }
 .s-notice { font-size: 12px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* 시간대 머리글의 ＋ 명단추가 버튼 (2026-12-28) */
-.slot-group-hdr { flex-wrap: wrap; row-gap: 5px; column-gap: 6px; }
-.slot-group-left { gap: 5px; }
-.slot-group-hdr > .slot-batch-btn { margin-left: auto; }
-.slot-add-btn {
-  appearance: none;
-  border: 1px solid var(--accent);
-  background: var(--accent-bg);
-  color: var(--accent);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  min-height: 36px;
-  padding: 0 8px;
-  border-radius: 9px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.slot-add-btn:active { filter: brightness(0.94); }
 </style>
 </head>
 <body>
@@ -2401,6 +2430,13 @@ function renderStripAndList() {
       renderStripAndList();
     });
 
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 's-edit-btn';
+    editBtn.textContent = '수정';
+    editBtn.setAttribute('aria-label', `${esc(dName)} 명단 수정`);
+    editBtn.addEventListener('click', () => openEditSheet(s));
+
     const tChip = document.createElement('button');
     tChip.type = 'button';
     tChip.className = 'time-chip' + (isChanged ? ' changed' : '');
@@ -2429,6 +2465,7 @@ function renderStripAndList() {
     }
 
     card.appendChild(main);
+    card.appendChild(editBtn);
     card.appendChild(tChip);
     card.appendChild(absBtn);
     return card;
