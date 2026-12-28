@@ -389,6 +389,8 @@ body {
 .btn-go { background: var(--green); border-color: var(--green); color: #052e16; }
 .btn-yellow { background: var(--yellow); border-color: var(--yellow); color: var(--yellow-ink); }
 .btn-red { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+@media (prefers-color-scheme: dark) { .btn-danger { color: #3b0a0a; } }
 
 .search-box {
   width: 100%;
@@ -415,8 +417,10 @@ body {
   border-radius: 14px;
   padding: 9px 10px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  row-gap: 4px;
 }
 
 .s-card.is-done {
@@ -521,8 +525,17 @@ body {
 .s-card.is-done .act-ride { background: var(--green); border-color: var(--green); color: #052e16; }
 .s-card.is-absent .act-abs { background: var(--red); border-color: var(--red); color: #fff; }
 
-/* 체크판 카드의 바로 수정 버튼 (2026-12-28) */
-.s-edit-btn {
+/* 체크판 카드의 바로 수정·삭제 버튼 (2026-12-28) — 카드 아래 액션줄에 나란히 */
+.s-actions {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.s-edit-btn,
+.s-del-btn {
   flex-shrink: 0;
   appearance: none;
   border: 1px solid var(--line);
@@ -532,15 +545,28 @@ body {
   font-size: 12px;
   font-weight: 800;
   min-height: 44px;
-  min-width: 42px;
-  padding: 0 5px;
+  min-width: 48px;
+  padding: 0 8px;
   border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
 }
-.s-edit-btn:active {
+.s-edit-btn:active,
+.s-del-btn:active {
   filter: brightness(0.94);
 }
+.s-del-btn {
+  border-color: var(--red);
+  background: var(--red-bg);
+  color: var(--red);
+}
+.del-confirm-sub {
+  margin: -4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.del-confirm-sub:empty { display: none; }
 
 /* Bottom sheet for 1-tap time override */
 .sheet-backdrop {
@@ -1075,6 +1101,18 @@ textarea.bulk-box {
     <div style="display:flex; gap:8px;">
       <button id="editDeleteBtn" class="btn btn-red" type="button" style="min-width:80px;">삭제</button>
       <button id="editSaveBtn" class="btn btn-yellow" type="button" style="flex:1;">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 카드의 '삭제' 확인 바텀시트 (window.confirm 대신 인페이지 확인) -->
+<div id="delConfirm" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="delConfirmTitle">
+  <div class="sheet">
+    <h3 id="delConfirmTitle">학생을 명단에서 삭제할까요?</h3>
+    <p id="delConfirmSub" class="del-confirm-sub"></p>
+    <div style="display:flex; gap:8px;">
+      <button id="delCancelBtn" class="btn" type="button" style="flex:1;">취소</button>
+      <button id="delOkBtn" class="btn btn-danger" type="button" style="flex:1;">삭제</button>
     </div>
   </div>
 </div>
@@ -2435,7 +2473,19 @@ function renderStripAndList() {
     editBtn.className = 's-edit-btn';
     editBtn.textContent = '수정';
     editBtn.setAttribute('aria-label', `${esc(dName)} 명단 수정`);
-    editBtn.addEventListener('click', () => openEditSheet(s));
+    editBtn.addEventListener('click', (e) => { if (e && e.stopPropagation) e.stopPropagation(); openEditSheet(s); });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 's-del-btn';
+    delBtn.textContent = '삭제';
+    delBtn.setAttribute('aria-label', `${esc(dName)} 명단에서 삭제`);
+    delBtn.addEventListener('click', (e) => { if (e && e.stopPropagation) e.stopPropagation(); openDeleteConfirm(s); });
+
+    const actions = document.createElement('div');
+    actions.className = 's-actions';
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
 
     const tChip = document.createElement('button');
     tChip.type = 'button';
@@ -2465,9 +2515,9 @@ function renderStripAndList() {
     }
 
     card.appendChild(main);
-    card.appendChild(editBtn);
     card.appendChild(tChip);
     card.appendChild(absBtn);
+    card.appendChild(actions);
     return card;
   }
 
@@ -2727,6 +2777,35 @@ function closeEditSheet() {
   editingRosterId = null;
   editSheetMode = 'edit';
   editSheetSlot = '';
+}
+
+// 카드의 '삭제' → 인페이지 확인 바텀시트 (window.confirm 은 미니앱에서 항상 false라 쓰지 않는다)
+let pendingDeleteId = null;
+
+function openDeleteConfirm(student) {
+  if (!student) return;
+  pendingDeleteId = student.id;
+  const dName = displayName(student, curDate);
+  document.getElementById('delConfirmTitle').textContent = `${dName} 학생을 명단에서 삭제할까요?`;
+  document.getElementById('delConfirmSub').textContent = [student.tag, student.sched].filter(Boolean).join(' · ');
+  document.getElementById('delConfirm').classList.add('show');
+}
+
+function closeDeleteConfirm() {
+  document.getElementById('delConfirm').classList.remove('show');
+  pendingDeleteId = null;
+}
+
+function confirmDeleteStudent() {
+  if (!pendingDeleteId) return;
+  const st = roster.find(x => x.id === pendingDeleteId);
+  const next = roster.filter(x => x.id !== pendingDeleteId);
+  roster = next;
+  saveRoster(curGroup, next);
+  closeDeleteConfirm();
+  renderManage();
+  renderStripAndList();
+  showToast(st ? `${displayName(st, curDate)} 삭제했어요` : '삭제했어요');
 }
 
 function renderManage() {
@@ -3063,6 +3142,12 @@ document.getElementById('sheetEditRoster').addEventListener('click', () => {
 document.getElementById('editClose').addEventListener('click', closeEditSheet);
 document.getElementById('editSheet').addEventListener('click', (e) => {
   if (e.target.id === 'editSheet') closeEditSheet();
+});
+
+document.getElementById('delCancelBtn').addEventListener('click', closeDeleteConfirm);
+document.getElementById('delOkBtn').addEventListener('click', confirmDeleteStudent);
+document.getElementById('delConfirm').addEventListener('click', (e) => {
+  if (e.target.id === 'delConfirm') closeDeleteConfirm();
 });
 
 document.getElementById('editSaveBtn').addEventListener('click', () => {
