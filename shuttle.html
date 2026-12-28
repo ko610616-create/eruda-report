@@ -871,6 +871,25 @@ textarea.bulk-box {
 
 .s-card.has-notice:not(.is-done):not(.is-absent) { border-color: #f0b429; }
 .s-notice { font-size: 12px; font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 시간대 머리글의 ＋ 명단추가 버튼 (2026-12-28) */
+.slot-group-hdr { flex-wrap: wrap; row-gap: 5px; }
+.slot-group-hdr > .slot-batch-btn { margin-left: auto; }
+.slot-add-btn {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.slot-add-btn:active { filter: brightness(0.94); }
 </style>
 </head>
 <body>
@@ -1350,6 +1369,13 @@ function resolveDefaultSlot(sched, dowChar) {
   const single = stripped.match(/(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집)/);
   if (single) return isWeekend ? '오늘없음' : normalizeSlot(single[1]);
   return excludedDays ? '지정없음' : '미지정';
+}
+
+// 시간대 머리글에 '＋ 명단추가'를 붙일 수 있는 슬롯인지 (실제 시간·장소 슬롯만)
+const NO_ADD_SLOTS = new Set(['오늘없음', '지정없음', '미지정', '']);
+function canAddToSlot(slot) {
+  const s = String(slot == null ? '' : slot).trim();
+  return !!s && !NO_ADD_SLOTS.has(s);
 }
 
 function parseBulkLine(line, baseYear) {
@@ -2546,12 +2572,26 @@ function renderStripAndList() {
       const hdr = document.createElement('div');
       hdr.className = 'slot-group-hdr';
       const label = SLOT_LABELS[k] || k;
-      hdr.innerHTML = `
-          <div class="slot-group-left">
-            <span class="slot-group-title">${esc(label)}</span>
-            <span class="slot-group-cnt">${doneCnt}/${items.length}</span>
-          </div>
-        `;
+      const hdrLeft = document.createElement('div');
+      hdrLeft.className = 'slot-group-left';
+      const hdrTitle = document.createElement('span');
+      hdrTitle.className = 'slot-group-title';
+      hdrTitle.textContent = label;
+      const hdrCnt = document.createElement('span');
+      hdrCnt.className = 'slot-group-cnt';
+      hdrCnt.textContent = `${doneCnt}/${items.length}`;
+      hdrLeft.appendChild(hdrTitle);
+      hdrLeft.appendChild(hdrCnt);
+      if (canAddToSlot(k)) {
+        const bAdd = document.createElement('button');
+        bAdd.type = 'button';
+        bAdd.className = 'slot-add-btn';
+        bAdd.textContent = '＋ 명단추가';
+        bAdd.setAttribute('aria-label', `${label} 시간에 학생 명단추가`);
+        bAdd.addEventListener('click', () => openAddSheet(k));
+        hdrLeft.appendChild(bAdd);
+      }
+      hdr.appendChild(hdrLeft);
       if (k !== '오늘없음' && waitCnt > 0) {
         const bAll = document.createElement('button');
         bAll.type = 'button';
@@ -2604,22 +2644,51 @@ function closeTimeSheet() {
 }
 
 // 명단 편집 바텀시트 (행을 바로 탭 → 이름·구분·기본시간·메모 저장/삭제)
+// 같은 시트를 '추가' 모드로도 쓴다 — 시간대 머리글의 '＋ 명단추가' → 그 시간을 기본시간으로 미리 채움
 let editingRosterId = null;
+let editSheetMode = 'edit';   // 'edit' | 'add'
+let editSheetSlot = '';
 
 function openEditSheet(student) {
   if (!student) return;
+  editSheetMode = 'edit';
+  editSheetSlot = '';
   editingRosterId = student.id;
   document.getElementById('editSheetTitle').textContent = `${student.name} 수정`;
   document.getElementById('editName').value = student.name || '';
   document.getElementById('editTag').value = student.tag || '';
   document.getElementById('editSched').value = student.sched || '';
   document.getElementById('editMemo').value = student.memo || '';
+  const delBtn = document.getElementById('editDeleteBtn');
+  if (delBtn) delBtn.hidden = false;
+  const saveBtn = document.getElementById('editSaveBtn');
+  if (saveBtn) saveBtn.textContent = '저장';
+  document.getElementById('editSheet').classList.add('show');
+}
+
+function openAddSheet(slot) {
+  if (!canAddToSlot(slot)) return;
+  editSheetMode = 'add';
+  editSheetSlot = slot;
+  editingRosterId = null;
+  const label = SLOT_LABELS[slot] || slot;
+  document.getElementById('editSheetTitle').textContent = `${label} · 명단 추가`;
+  document.getElementById('editName').value = '';
+  document.getElementById('editTag').value = '';
+  document.getElementById('editSched').value = slot;
+  document.getElementById('editMemo').value = '';
+  const delBtn = document.getElementById('editDeleteBtn');
+  if (delBtn) delBtn.hidden = true;
+  const saveBtn = document.getElementById('editSaveBtn');
+  if (saveBtn) saveBtn.textContent = '명단에 추가';
   document.getElementById('editSheet').classList.add('show');
 }
 
 function closeEditSheet() {
   document.getElementById('editSheet').classList.remove('show');
   editingRosterId = null;
+  editSheetMode = 'edit';
+  editSheetSlot = '';
 }
 
 function renderManage() {
@@ -2959,12 +3028,31 @@ document.getElementById('editSheet').addEventListener('click', (e) => {
 });
 
 document.getElementById('editSaveBtn').addEventListener('click', () => {
-  if (!editingRosterId) return;
   const name = document.getElementById('editName').value.trim();
   if (!name) { showToast('이름을 입력해 주세요'); return; }
   const tag = document.getElementById('editTag').value.trim();
   const sched = document.getElementById('editSched').value.trim();
   const memo = document.getElementById('editMemo').value.trim();
+  if (editSheetMode === 'add') {
+    const slot = editSheetSlot;
+    const added = {
+      id: 'r' + Date.now(),
+      name,
+      baseYear: schoolYearOf(curDate),
+      tag,
+      sched: sched || slot,
+      memo
+    };
+    const next = roster.concat([added]);
+    roster = next;
+    saveRoster(curGroup, next);
+    closeEditSheet();
+    renderManage();
+    renderStripAndList();
+    showToast(`${name} · ${SLOT_LABELS[slot] || slot} 명단에 추가했어요`);
+    return;
+  }
+  if (!editingRosterId) return;
   const next = roster.map(x => x.id === editingRosterId ? Object.assign({}, x, { name, tag, sched, memo }) : x);
   roster = next;
   saveRoster(curGroup, next);
