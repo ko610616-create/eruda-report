@@ -522,6 +522,7 @@ import {broadcastUI} from './broadcast-ui.mjs';
 import {STORY_BATCH_LIMIT,createStoryBatch,runStoryBatch} from './story-batch.mjs';
 import {makeDeleteJobs,runDeleteJobs} from './story-delete.mjs';
 import {parentNoticeStatus,newestParentNotices} from './parent-notice-status.mjs';
+import {GRADES,gradeGroups,raisedRecently} from './grade.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
 const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
@@ -1553,6 +1554,23 @@ async function beltSave(list){ // list: [{id, data}]
     list.forEach(({id,data})=>{const i=S.students.findIndex(x=>x.id===id);if(i>=0)S.students[i]={id,...data}});
     if(changed.length){try{const result=await syncPublishedRanks(changed);if(result.failed)toast('승급은 저장됐어요. 리포트 급수 갱신 일부 실패 · 리포트 탭에서 다시 갱신해 주세요.')}catch(e){console.warn(e);toast('리포트 탭에서 띠·급수를 갱신해 주세요.')}}return true}catch(e){console.error(e);toast('저장하지 못했어요');return false}finally{busy=false}}
 const plain=x=>{const o={...x};delete o.id;return o};
+async function gradeSave(list){ // list: [{s, grade, gradeUp}] — 학년 칸만 고쳐 다른 사람이 방금 바꾼 정보를 덮지 않음
+  if(busy)return false;
+  busy=true;try{const b=F.writeBatch(db);list.forEach(({s,grade,gradeUp})=>b.update(F.doc(db,'students',s.id),{grade,gradeUp:gradeUp||F.deleteField()}));await b.commit(); // shortcut: 한 묶음 최대 500명, 원생이 500명을 넘으면 나누기
+    list.forEach(({s,grade,gradeUp})=>{s.grade=grade;if(gradeUp)s.gradeUp=gradeUp;else delete s.gradeUp});return true}catch(e){console.error(e);toast('학년을 저장하지 못했어요. 바뀐 원생은 없어요');return false}finally{busy=false}}
+function gradeUpSheet(students){
+  const done=students.filter(s=>raisedRecently(s,TODAY)),rest=students.filter(s=>!done.includes(s)),groups=gradeGroups(rest);
+  const up=groups.filter(g=>g.next),skip=groups.filter(g=>!g.next).flatMap(g=>g.list),n=up.reduce((a,g)=>a+g.list.length,0);
+  const names=l=>l.map(s=>esc(s.name)).join(', ');
+  const bg=sheet(`<h3>${n}명 학년 올리기</h3><div style="max-height:45vh;overflow:auto">${up.map(g=>`<div class="item"><div class="grow"><b>${esc(g.label)} → ${esc(g.next)}</b> <span class="meta">${g.list.length}명</span><div class="meta">${names(g.list)}</div></div></div>`).join('')||'<div class="empty">올릴 원생이 없어요</div>'}
+    ${skip.length?`<div class="note"><b>그대로 두는 원생 ${skip.length}명</b> (고-3이거나 학년이 없음 · 원생 창에서 고를 수 있어요)<br>${names(skip)}</div>`:''}
+    ${done.length?`<div class="note"><b>최근에 이미 올린 원생 ${done.length}명</b>은 다시 올리지 않아요.<br>${names(done)}</div><button class="btn ghost full" id="gUndo" style="margin-top:8px">↩ 이미 올린 ${done.length}명 되돌리기</button>`:''}</div>
+    <div class="banner" style="margin-top:10px">에듀 학년도 함께 바꿔 주세요. 예전 학년이 든 에듀 엑셀을 다시 올리면 학년이 되돌아가요.</div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" id="gX">취소</button><button class="btn grow" id="gOk" ${n?'':'disabled'}>${n}명 올리기</button></div>`);
+  const run=async(list,msg)=>{if(await gradeSave(list)){bg.remove();S.sel=null;toast(msg+' · 학부모 화면은 «리포트 올리기»를 눌러야 바뀌어요');renderAdmin()}};
+  bg.querySelector('#gX').onclick=()=>bg.remove();
+  bg.querySelector('#gOk').onclick=()=>run(up.flatMap(g=>g.list.map(s=>({s,grade:g.next,gradeUp:{at:TODAY,from:s.grade,to:g.next}}))),`${n}명 학년을 올렸어요`);
+  const undo=bg.querySelector('#gUndo');if(undo)undo.onclick=()=>{if(confirm(`${done.length}명을 올리기 전 학년으로 되돌릴까요?`))run(done.map(s=>({s,grade:s.gradeUp.from})),`${done.length}명 학년을 되돌렸어요`)}}
 async function beltAction(kind){
   const m=beltMonth(),ids=[...S.bsel],list=[];let skip=0;
   if(kind==='우수상'||kind==='모범상'){const dup=ids.map(id=>S.students.find(s=>s.id===id)).filter(x=>x&&awardHist(x,m).length);
@@ -1647,7 +1665,8 @@ function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
  <details><summary><span><span class="step">처음 1번</span>원생 명단 넣기</span></summary><ol>
   <li>에듀 PC › 원생 엑셀출력에서 <b>학생번호 · 원생이름 · 생일 · 성별 · 학년 · 부 · 부모1 전화번호</b>만 체크 → 엑셀 출력.</li>
   <li>원생 탭 › <b>에듀 원생 명단 엑셀 올리기</b> → 파일 선택 → 내용 확인 → 적용하기.</li>
-  <li>신입·반 변경이 있을 때 같은 방법으로 다시 올리면 <b>바뀐 정보만</b> 고쳐져요 (중복 안 생김).</li></ol></details>
+  <li>신입·반 변경이 있을 때 같은 방법으로 다시 올리면 <b>바뀐 정보만</b> 고쳐져요 (중복 안 생김).</li>
+  <li><b>새 학년</b> — 원생 탭 맨 아래 <b>🎓 전체 학년 한 번에 올리기</b> → 명단 확인 → 올리기. 유-7은 초-1, 초-6은 중-1이 돼요. 몇 명만 올리려면 <b>여러 명 골라서</b>를 쓰세요. 같은 버튼에서 되돌릴 수 있어요.</li></ol></details>
  <details><summary><span><span class="step">문의</span>학부모님이 비밀번호를 잊으셨을 때</span></summary><ol>
   <li>원생 탭 › 아이 이름 누르기 › 아래 <b>로그인 ID 복사</b>.</li>
   <li>Firebase 콘솔(console.firebase.google.com) › Authentication › 사용자 › 검색창에 붙여넣기 › 그 줄 오른쪽 ⋮ › <b>계정 삭제</b>.</li>
@@ -1671,11 +1690,12 @@ function vStudents(){
   return`<input id="search" placeholder="이름·번호 검색" value="${esc(S.search)}" style="margin-bottom:10px">${chips()}
   ${sel?`<div class="card" style="background:var(--pri-soft);position:sticky;top:58px;z-index:4"><div class="row"><b class="grow">${sel.size}명 선택됨</b><button class="btn ghost sm" id="selAll">${l.length&&l.every(x=>sel.has(x.id))?'선택 해제':'보이는 '+l.length+'명 모두'}</button><button class="btn ghost sm" id="selX">취소</button></div>
    <div class="row" style="margin-top:8px"><select id="selClsTo" class="grow" aria-label="바꿀 부">${clsOptions().map(c=>`<option ${c===S.clsTo?'selected':''}>${esc(c)}</option>`).join('')}</select><button class="btn" id="selCls" ${sel.size?'':'disabled'}>${sel.size}명 부 바꾸기</button></div>
+   <button class="btn full" id="selGrade" style="margin-top:8px" ${sel.size?'':'disabled'}>🎓 선택한 ${sel.size}명 학년 올리기</button>
    <button class="btn danger full" id="selDel" style="margin-top:8px" ${sel.size?'':'disabled'}>🗑 선택한 ${sel.size}명 삭제</button></div>`:''}
-  <div class="card">${l.length?l.map(x=>`<div class="item" ${sel?`data-pick="${x.id}"`:`data-edit="${x.id}"`}>${sel?`<input type="checkbox" ${sel.has(x.id)?'checked':''} style="width:22px;height:22px;flex:none;pointer-events:none">`:''}<div class="av">${esc(given(x.name))}</div><div class="grow"><div class="name">${esc(x.name)} <span class="meta">${esc(age(x.birth))}</span></div><div class="meta">${[x.cls,x.grade,x.belt].filter(Boolean).map(esc).join(' · ')} · ${esc(x.phone||'번호 없음')}</div></div>${sel?'':'<span class="meta">›</span>'}</div>`).join(''):`<div class="empty">${S.students.length?'조건에 맞는 원생이 없어요':'아래 "에듀 원생 명단 엑셀 올리기"로 명단을 넣어 주세요'}</div>`}</div>
+  <div class="card">${l.length?gradeGroups(l).map(g=>`<h2 style="margin:14px 0 2px">${esc(g.label)} <span class="meta">${g.list.length}명</span></h2>${g.list.map(x=>`<div class="item" ${sel?`data-pick="${x.id}"`:`data-edit="${x.id}"`}>${sel?`<input type="checkbox" ${sel.has(x.id)?'checked':''} style="width:22px;height:22px;flex:none;pointer-events:none">`:''}<div class="av">${esc(given(x.name))}</div><div class="grow"><div class="name">${esc(x.name)} <span class="meta">${esc(age(x.birth))}</span></div><div class="meta">${[x.cls,x.grade,x.belt].filter(Boolean).map(esc).join(' · ')} · ${esc(x.phone||'번호 없음')}</div></div>${sel?'':'<span class="meta">›</span>'}</div>`).join('')}`).join(''):`<div class="empty">${S.students.length?'조건에 맞는 원생이 없어요':'아래 "에듀 원생 명단 엑셀 올리기"로 명단을 넣어 주세요'}</div>`}</div>
   <button class="btn full" id="roster">📥 에듀 원생 명단 엑셀 올리기</button><input type="file" id="rosterFile" accept=".xls,.xlsx" class="hide">
   <button class="btn ghost full" id="bulk" style="margin-top:8px">📋 직접 붙여넣기</button>
-  ${sel||!S.students.length?'':'<button class="btn ghost full" id="selOn" style="margin-top:8px">✔ 여러 명 골라서 부 바꾸기·삭제</button>'}
+  ${sel||!S.students.length?'':'<button class="btn ghost full" id="selOn" style="margin-top:8px">✔ 여러 명 골라서 부 바꾸기·학년 올리기·삭제</button><button class="btn ghost full" id="gradeUp" style="margin-top:8px">🎓 전체 학년 한 번에 올리기</button>'}
   <div class="note">에듀 › 원생 엑셀출력에서 <b>학생번호·원생이름·생일·성별·학년·부·부모1 전화번호</b>만 체크해서 받은 파일을 올리세요. 다시 올리면 바뀐 정보만 고쳐져요.<br>전체 ${S.students.length}명 · 학부모 로그인에는 <b>아이 이름</b>과 <b>보호자 번호</b>가 쓰이니 정확히 입력해 주세요.</div>
   ${sel?'':'<button class="btn fab" id="newS">＋</button>'}`}
 document.addEventListener('change',e=>{if(e.target.id==='selClsTo')S.clsTo=e.target.value});
@@ -2212,6 +2232,7 @@ function studentSheet(id){
   <label>이름 *</label><input id="f_name" value="${esc(s.name||'')}">
   <div class="grid2"><div><label>생년월일</label><input type="date" id="f_birth" value="${esc(s.birth||'')}"></div><div><label>성별</label><select id="f_gender">${['','남','여'].map(g=>`<option ${s.gender===g?'selected':''}>${g}</option>`).join('')}</select></div></div>
   <div class="grid2"><div><label>부 (시간)</label><input id="f_cls" list="cl" value="${esc(s.cls||'')}"><datalist id="cl">${clsOptions().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div><label>띠</label><select id="f_belt">${BELTS.map(b=>`<option ${s.belt===b?'selected':''}>${b}</option>`).join('')}</select></div></div>
+  <label>학년</label><select id="f_grade">${[...new Set(['',s.grade||'',...GRADES])].map(g=>`<option value="${esc(g)}" ${(s.grade||'')===g?'selected':''}>${esc(g||'없음')}</option>`).join('')}</select>
   <div class="grid2" id="f_poomBox" style="${s.belt==='품띠'?'':'display:none'}"><div><label>품</label><select id="f_poom">${['','1','2','3','4'].map(p=>`<option value="${p}" ${String(s.poom||'')===p?'selected':''}>${p?p+'품':'선택'}</option>`).join('')}</select></div><div><label>급 (품 안의 급수)</label><select id="f_pg"></select></div></div>
   ${awardHist(s).length?`<div class="note">🏆 수상 이력: ${esc(awardHist(s).join(', '))}</div>`:''}
   <label>보호자 휴대폰 * (학부모 로그인용)</label><input id="f_phone" type="tel" value="${esc(s.phone||'')}">
@@ -2228,7 +2249,7 @@ function studentSheet(id){
     lid.querySelectorAll('[data-lc]').forEach(x=>x.onclick=()=>navigator.clipboard.writeText(x.dataset.lc).then(()=>toast('복사했어요')).catch(()=>toast(x.dataset.lc)))})}
   bg.querySelector('#f_ok').onclick=async()=>{const v=k=>bg.querySelector('#f_'+k).value.trim();
     if(!v('name')){toast('이름을 입력해 주세요');return}
-    const o={...s,name:v('name'),birth:v('birth'),gender:v('gender'),cls:v('cls'),belt:v('belt'),phone:v('phone'),phone2:v('phone2'),comment:v('comment')};delete o.id;
+    const o={...s,name:v('name'),birth:v('birth'),gender:v('gender'),grade:bg.querySelector('#f_grade').value,cls:v('cls'),belt:v('belt'),phone:v('phone'),phone2:v('phone2'),comment:v('comment')};delete o.id;
     if(o.comment!==(s.comment||''))o.commentBy=S.myName||'';
     if(o.belt==='품띠'&&v('poom')){o.poom=+v('poom');o.pg=+v('pg')||poomMax(o.poom)}else{delete o.poom;delete o.pg}
     if((s.belt||'')!==o.belt&&o.belt){const m=ym(new Date());o.beltLog=[...(s.beltLog||[]).filter(l=>l.m!==m),{m,from:s.belt||'',to:o.belt,manual:true}]} // 띠를 직접 바꿔도 기록(신입 첫 띠 → 띠 주문)
@@ -3412,6 +3433,8 @@ $('#view').addEventListener('click',e=>{
   if(t.id==='bText'){const txt=beltText(beltMonth()),ck=beltCheck(beltMonth()),bad=ck.filter(c=>!c[0]).length;const bg=sheet(`<h3>${+beltMonth().slice(5)}월 띠 주문 문구</h3><div class="${bad?'banner':'card'}" style="margin:6px 0 10px;padding:10px 12px;${bad?'':'background:var(--ok-soft)'}"><b>${bad?`⚠️ 확인할 것 ${bad}개`:'✅ 자동 검산 통과'}</b><div style="font-size:.82rem;line-height:1.7;margin-top:4px">${ck.map(c=>(c[0]?'✅ ':'⚠️ ')+esc(c[1])).join('<br>')}</div></div><textarea id="btx" style="min-height:300px">${esc(txt)}</textarea><div class="row" style="margin-top:12px"><button class="btn ghost grow" id="btX">닫기</button><button class="btn grow" id="btC">복사하기</button></div>`);
     bg.querySelector('#btX').onclick=()=>bg.remove();bg.querySelector('#btC').onclick=()=>navigator.clipboard.writeText(bg.querySelector('#btx').value).then(()=>toast('복사했어요. 단톡·에듀에 붙여넣으세요')).catch(()=>{bg.querySelector('#btx').select();toast('글을 길게 눌러 복사해 주세요')});return}
   if(t.id==='selOn'){S.sel=new Set();window.scrollTo(0,0);return renderAdmin()}
+  if(t.id==='gradeUp')return gradeUpSheet(sorted());
+  if(t.id==='selGrade')return gradeUpSheet(sorted().filter(x=>S.sel.has(x.id)));
   if(t.id==='selX'){S.sel=null;return renderAdmin()}
   if(t.id==='selAll'){const l=byCls(sorted()).filter(x=>{const q=S.search.trim();return!q||(x.name||'').includes(q)||(digits(x.phone)+'|'+digits(x.phone2)).includes(digits(q)||'@')});const all=l.length&&l.every(x=>S.sel.has(x.id));l.forEach(x=>all?S.sel.delete(x.id):S.sel.add(x.id));return renderAdmin()}
   if(t.id==='selDel'){if(busy||!S.sel.size)return;const names=S.students.filter(x=>S.sel.has(x.id)).map(x=>x.name);
