@@ -1213,7 +1213,7 @@ try {
 // =========================================================================
 // >>> PURE-LOGIC-BEGIN
 const DAYS_KR = ['일', '월', '화', '수', '목', '금', '토'];
-const TIME_SLOTS = ['12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '4시부', '뮤엠', '선경', '신구대', '레미안상가'];
+const TIME_SLOTS = ['12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '1시부', '2시부', '4시부', '뮤엠', '선경', '신구대', '레미안상가'];
 
 const SLOT_LABELS = {
   '12:40': '12:40 (4교시)',
@@ -1327,6 +1327,11 @@ const INITIAL_ROSTER = [
   { id: 'r56', name: '하차 이채아', tag: '하차', sched: '화수 3단지후문', memo: '' }
 ];
 
+// 방학차량표 (방학 그룹) — 2026-12-28 최은찬 방학차량: 월·금 1시부 / 화·수·목 2시부 / 집앞 탑승
+const INITIAL_VACATION_ROSTER = [
+  { id: 'r24', name: '2최은찬', tag: '', sched: '월금 1시부 화수목 2시부', memo: '집앞' }
+];
+
 function pad2(n) { return String(n).padStart(2, '0'); }
 
 function todayStr() {
@@ -1413,11 +1418,11 @@ function resolveDefaultSlot(sched, dowChar) {
 
   // 3) Check "나머지 <slot>" fallback
   // (주의: '3단지후문' 처럼 숫자로 시작하는 이름은 맨 앞에 두어야 '\d' 단독으로 잘리지 않는다)
-  const restM = stripped.match(/나머지\s*(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교]))/);
+  const restM = stripped.match(/나머지\s*(\d:\d{2}|[1-6]시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교]))/);
   const strippedNoRest = stripped.replace(/나머지\s*\S+/g, '').trim();
 
   // 4) Match day-specific pairs
-  const re = /([월화수목금토일]+)\s*(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교시]))?/g;
+  const re = /([월화수목금토일]+)\s*(\d:\d{2}|[1-6]시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집|\d(?![월화수목금토일교시]))?/g;
   let matchedAnyDay = false;
   let m;
   while ((m = re.exec(strippedNoRest)) !== null) {
@@ -1434,7 +1439,7 @@ function resolveDefaultSlot(sched, dowChar) {
   if (matchedAnyDay) return '오늘없음';
 
   // 5) No day-specific rule -> match general slot (skip weekends for plain slots)
-  const single = stripped.match(/(\d:\d{2}|4시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집)/);
+  const single = stripped.match(/(\d:\d{2}|[1-6]시부|[456]교시|3단지후문|뮤엠|선경|신구대|레미안상가|지혜사랑|집)/);
   if (single) return isWeekend ? '오늘없음' : normalizeSlot(single[1]);
   return excludedDays ? '지정없음' : '미지정';
 }
@@ -1789,7 +1794,7 @@ function loadRosterLocal(grp) {
     const raw = localStorage.getItem(rosterKey(grp));
     if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) return sanitizeRoster(a); }
   } catch (e) {}
-  return grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : [];
+  return grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : grp === '방학' ? cloneRoster(INITIAL_VACATION_ROSTER) : [];
 }
 function saveRosterLocal(grp, list) { try { localStorage.setItem(rosterKey(grp), JSON.stringify(list)); } catch (e) {} }
 function readMemoLocal(date, grp) { try { return localStorage.getItem(memoKey(date, grp)) || ''; } catch (e) { return ''; } }
@@ -1976,9 +1981,9 @@ function subscribeRoster(grp) {
       rosterByGrp[grp] = sanitizeRoster(doc.data().students);
     } else if (snap.empty && meta === 'server' && !seededRoster[grp]) {
       seededRoster[grp] = true;
-      const seedList = grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : [];
+      const seedList = grp === '차량운행' ? cloneRoster(INITIAL_ROSTER) : grp === '방학' ? cloneRoster(INITIAL_VACATION_ROSTER) : [];
       rosterByGrp[grp] = seedList;
-      if (grp === '차량운행' && seedList.length) {
+      if (seedList.length) {
         F.setDoc(F.doc(db, BOARD_COLLECTION, rosterDocId(grp)), {
           kind: 'roster', bucket: rosterBucket(grp), groupCode: code, students: seedList,
           updatedAt: new Date().toISOString(), updatedBy: authUser ? authUser.uid : ''
@@ -2636,7 +2641,7 @@ function renderStripAndList() {
 
   if (viewMode === 'time' && curFilter === 'ALL') {
     const GROUP_ORDER = [
-      '12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '4시부',
+      '12:40', '1:40', '2:30', '2:45', '3:10', '3:30', '3:40', '3:45', '3:50', '1시부', '2시부', '4시부',
       '뮤엠', '선경', '신구대', '레미안상가', '지혜사랑',
       '지정없음', '미지정', '오늘없음'
     ];
