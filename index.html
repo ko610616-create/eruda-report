@@ -1462,8 +1462,8 @@ const recsOf=sid=>S.records.filter(r=>r.sid===sid).sort((a,b)=>a.date.localeComp
 // 띠 관리 (승급·시상·현황 문구·띠 주문)
 // =====================================================================
 function beltMonth(){return S.bm||(S.bm=ym(new Date()))}
-// 승급 규칙(큰사범님): 홀수 달 = 전체 승급 + 시상, 짝수 달 = 초·중등부만 승급(시상 없음)
-const isElem=x=>{const g=String(x.grade||'').trim();if(g)return/^[초중]/.test(g);const a=parseInt(age(x.birth));return a>=8&&a<=16}; // 직접 추가한 신입은 학년이 없어 나이(8~16세)로 판단
+// 승급 규칙(큰사범님): 홀수 달 = 전체 승급 + 시상, 짝수 달 = 초·중·고등부만 승급(시상 없음)
+const isElem=x=>{const g=String(x.grade||'').trim();if(g)return/^[초중고]/.test(g);const a=parseInt(age(x.birth));return a>=8&&a<=19}; // 직접 추가한 신입은 학년이 없어 나이(8~19세)로 판단
 // 유품자 급수(큰사범님): 1품 12급→1급 · 2품 24급→1급 · 3품 36급→1급 · 4품 48급→1급 → 1급이면 국기원 심사 대상
 const isPoom=x=>x.belt==='품띠'&&+x.poom>=1;
 const poomMax=p=>12*(+p||0);
@@ -1486,9 +1486,9 @@ function vBelt(){
   const promos=promotedIn(m),aw=S.students.filter(x=>x.awards&&x.awards[m]);
   const chip=x=>{const lg=(x.beltLog||[]).find(l=>l.m===m),pr=lg&&!lg.manual,mn=lg&&lg.manual,a=x.awards&&x.awards[m];
     return`<button class="chip ${sel.has(x.id)?'on':''}" data-bpick="${x.id}" style="margin:3px">${esc(x.name)}${isPoom(x)?` <span class="meta">${poomLabel(x)}</span>`:''}${pr?' ⬆':''}${mn?' ✎':''}${a==='우수상'?' 🏆':a==='모범상'?' 🥇':''}</button>`};
-  return`<div class="card"><div class="row"><label style="margin:0">기준 달</label><input type="month" id="bMonth" value="${m}" style="width:auto"><span class="meta grow">${odd?'홀수 달: 전체 승급 + 시상':'짝수 달: <b>초·중등부만</b> 승급 · 시상 없음'}</span></div>
+  return`<div class="card"><div class="row"><label style="margin:0">기준 달</label><input type="month" id="bMonth" value="${m}" style="width:auto"><span class="meta grow">${odd?'홀수 달: 전체 승급 + 시상':'짝수 달: <b>초·중·고등부만</b> 승급 · 시상 없음'}</span></div>
    <div class="note">이름을 눌러 고른 뒤 아래 버튼으로 <b>승급</b>·<b>시상</b>을 처리하세요. ⬆ 이번 달 승급 · ✎ 원생 창에서 띠를 직접 바꿈(신입 첫 띠 등) · 🏆 우수상 · 🥇 모범상</div>
-   <button class="btn ghost full" id="bTarget" style="margin-top:8px">이번 달 승급 대상 모두 고르기 (${odd?'전체':'초·중등부'} ${S.students.filter(x=>canPromote(x,m)&&!(x.beltLog||[]).some(l=>l.m===m)).length}명)</button>
+   <button class="btn ghost full" id="bTarget" style="margin-top:8px">이번 달 승급 대상 모두 고르기 (${odd?'전체':'초·중·고등부'} ${S.students.filter(x=>canPromote(x,m)&&!(x.beltLog||[]).some(l=>l.m===m)).length}명)</button>
    <div class="note">심사에서 떨어진 원생은 고른 뒤 이름을 한 번 더 눌러 빼면 돼요.</div></div>
   ${BELT_ORDER.map(b=>{const l=withBelt.filter(x=>x.belt===b).sort((a,c)=>b==='품띠'?((+a.poom||9)-(+c.poom||9)||(+c.pg||0)-(+a.pg||0)||(a.name||'').localeCompare(c.name||'','ko')):(a.name||'').localeCompare(c.name||'','ko'));if(!l.length&&beltIdx(b)>RED_IDX)return'';
     if(b==='빨간띠(1급)'){const k=S.students.filter(isKuk).sort((a,c)=>(a.name||'').localeCompare(c.name||'','ko'));
@@ -1521,7 +1521,7 @@ function beltCheck(m){ // 띠 명단 자동 검산: [ok, 문장]
   const bad=promos.filter(p=>p.l.from&&!p.l.manual&&beltIdx(p.l.to)!==beltIdx(p.l.from)+1);
   const pBad=pUps.filter(p=>p.l.pt!==p.l.pf-1);bad.push(...pBad);
   out.push([!bad.length,bad.length?`한 단계가 아닌 승급 ${bad.length}명: ${bad.map(p=>p.s.name).join(', ')}`:'모든 승급이 정확히 한 단계']);
-  if(!odd){const kids=[...promos,...pUps].filter(p=>p.l.from&&!p.l.manual&&!isElem(p.s));out.push([!kids.length,kids.length?`짝수 달인데 초·중등부가 아닌 승급자: ${kids.map(p=>p.s.name).join(', ')}`:'짝수 달 승급자는 모두 초·중등부'])}
+  if(!odd){const kids=[...promos,...pUps].filter(p=>p.l.from&&!p.l.manual&&!isElem(p.s));out.push([!kids.length,kids.length?`짝수 달인데 초·중·고등부가 아닌 승급자: ${kids.map(p=>p.s.name).join(', ')}`:'짝수 달 승급자는 모두 초·중·고등부'])}
   const aw=S.students.filter(x=>x.awards&&x.awards[m]);
   if(!odd)out.push([!aw.length,aw.length?`짝수 달인데 시상 입력됨: ${aw.map(x=>x.name).join(', ')}`:'짝수 달 시상 없음']);
   const awDup=aw.filter(x=>awardHist(x,m).length);if(awDup.length)out.push([false,`이번 달 수상자 중 이미 상을 받은 원생: ${awDup.map(x=>`${x.name}(${awardHist(x,m).join(', ')})`).join(' · ')}`]);
@@ -1589,8 +1589,8 @@ async function beltAction(kind){
     else if(kind==='kuk0'){if(!x.kukkiwon){skip++;continue}delete o.kukkiwon}
     else{o.awards={...(x.awards||{})};if(kind)o.awards[m]=kind;else delete o.awards[m]}
     list.push({id,data:o})}
-  if(!list.length){toast(kind==='kuk1'?'이미 국기원 대상이거나 빨간띠예요':kind==='kuk0'?'직접 추가한 국기원 대상이 없어요 (빨간띠는 자동 대상)':kind==='up'?((+m.slice(5))%2?'승급할 수 있는 원생이 없어요 (띠 미입력·1급은 제외)':'짝수 달은 초·중등부만 승급해요. 고른 원생 중 초·중등부가 없어요'):kind==='undo'?'이번 달 승급 기록이 없어요':kind==='pass'?'국기원 합격은 빨간띠나 1~3품 원생만 할 수 있어요':'선택한 원생이 없어요');return}
-  if(await beltSave(list)){S.bsel=new Set();toast({kuk1:`${list.length}명을 국기원 심사 대상에 넣었어요`,kuk0:`${list.length}명을 국기원 심사 대상에서 뺐어요`+(skip?' (빨간띠는 자동 대상이라 그대로)':''),up:`${list.length}명 승급했어요${skip?((+m.slice(5))%2?` (${skip}명 제외: 띠 미입력·1급)`:` (${skip}명 제외: 짝수 달은 초·중등부만)`):''}`,undo:`${list.length}명 승급을 취소했어요`,pass:`${list.length}명 국기원 합격 처리했어요 (다음 품 첫 급으로)`+(skip?` (${skip}명 제외)`:'')}[kind]||`${list.length}명 ${kind||'시상 지움'} 처리했어요`+(skip?` (${skip}명 제외)`:''));renderAdmin()}}
+  if(!list.length){toast(kind==='kuk1'?'이미 국기원 대상이거나 빨간띠예요':kind==='kuk0'?'직접 추가한 국기원 대상이 없어요 (빨간띠는 자동 대상)':kind==='up'?((+m.slice(5))%2?'승급할 수 있는 원생이 없어요 (띠 미입력·1급은 제외)':'짝수 달은 초·중·고등부만 승급해요. 고른 원생 중 초·중·고등부가 없어요'):kind==='undo'?'이번 달 승급 기록이 없어요':kind==='pass'?'국기원 합격은 빨간띠나 1~3품 원생만 할 수 있어요':'선택한 원생이 없어요');return}
+  if(await beltSave(list)){S.bsel=new Set();toast({kuk1:`${list.length}명을 국기원 심사 대상에 넣었어요`,kuk0:`${list.length}명을 국기원 심사 대상에서 뺐어요`+(skip?' (빨간띠는 자동 대상이라 그대로)':''),up:`${list.length}명 승급했어요${skip?((+m.slice(5))%2?` (${skip}명 제외: 띠 미입력·1급)`:` (${skip}명 제외: 짝수 달은 초·중·고등부만)`):''}`,undo:`${list.length}명 승급을 취소했어요`,pass:`${list.length}명 국기원 합격 처리했어요 (다음 품 첫 급으로)`+(skip?` (${skip}명 제외)`:'')}[kind]||`${list.length}명 ${kind||'시상 지움'} 처리했어요`+(skip?` (${skip}명 제외)`:''));renderAdmin()}}
 function awardImportSheet(){
   const bg=sheet(`<h3>🏆 수상자 붙여넣기</h3><div class="note" style="margin-top:0"><b>"우수상 : 이름, 이름"</b> · <b>"모범상 : 이름, 이름"</b> 줄을 읽어요. 같은 이름은 이름 뒤에 (여)/(남)을 붙여 주세요.</div>
    <label>언제 받은 상인가요?</label><select id="awWhen"><option value="past">예전에 받음 (역대 수상자 · 달 모름)</option><option value="m">${+beltMonth().slice(5)}월 (지금 띠 관리 기준 달)</option></select>
@@ -1654,7 +1654,7 @@ function vHelp(){return`<div class="card help"><h2>📖 사용법</h2>
   <li><b>이름 옆 표시</b> — <b>⬆</b> 이번 달 승급 버튼으로 올림 · <b>✎</b> 원생 창에서 띠를 직접 바꿈(신입 첫 띠 등) · 🏆 우수상 · 🥇 모범상. ⬆와 ✎ 모두 그달 <b>띠 주문</b>에 들어가요.</li>
   <li><b>처음 명단을 원생 창에서 하나씩 넣었다면</b> ✎가 잔뜩 붙고 띠 주문이 많이 잡혀요. <b>✎ 이번 달 직접 입력 기록 지우기</b>를 누르면 띠는 그대로 두고 주문에서만 빠져요. 진짜 신입이 섞여 있으면 신입을 빼고 나머지 이름만 고른 뒤 누르세요.</li>
   <li><b>잘못 지웠다면</b> 이번 달 정리 칸의 <b>↩ 지운 ✎ 기록 되살리기</b>를 누르면 그대로 돌아와요. 이 버튼이 안 보이면(예전에 지운 것) 되살릴 원생 이름을 고른 뒤 아래 상자의 <b>✎ 직접 입력 표시 다시 붙이기</b>를 누르세요.</li>
-  <li><b>기준 달</b>을 고릅니다. <b>홀수 달 = 전체 승급 + 시상</b>, <b>짝수 달 = 초·중등부만 승급(시상 없음)</b>.</li>
+  <li><b>기준 달</b>을 고릅니다. <b>홀수 달 = 전체 승급 + 시상</b>, <b>짝수 달 = 초·중·고등부만 승급(시상 없음)</b>.</li>
   <li><b>이번 달 승급 대상 모두 고르기</b> → 심사에서 빠질 원생은 이름을 눌러 빼기 → <b>⬆ 한 단계 승급</b>. 잘못 누르면 <b>↩ 이번 달 승급 취소</b>.</li>
   <li>홀수 달은 수상자를 골라 <b>🏆 우수상</b> / <b>🥇 모범상</b>.</li>
   <li><b>📋 띠 주문 문구 만들기</b> → 복사해서 띠를 주문해요. 이번 달 <b>승급 처리한 띠</b>만 나와요(승급을 먼저 눌러 주세요).</li>
