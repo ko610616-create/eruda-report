@@ -521,7 +521,7 @@ const DOJO = { name: "경희대 이루다 태권도", tel: "031-751-5812" };
 import {broadcastUI} from './broadcast-ui.mjs';
 import {STORY_BATCH_LIMIT,createStoryBatch,runStoryBatch} from './story-batch.mjs';
 import {makeDeleteJobs,runDeleteJobs} from './story-delete.mjs';
-import {parentNoticeStatus,newestParentNotices} from './parent-notice-status.mjs';
+import {parentNoticeStatus,parentNoticeAutoReplies,newestParentNotices} from './parent-notice-status.mjs';
 import {GRADES,gradeGroups,raisedRecently} from './grade.mjs';
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
@@ -2791,6 +2791,8 @@ function parentReceiptHtml(n){
   return '<div class="parent-receipt '+(state.confirmed?'ok':'wait')+'"><b>'+(state.confirmed?'✓ 지도진 확인 완료':'● 도장 접수 완료 · 지도진 확인 대기')+'</b>'+
     (state.confirmed?'<div class="receipt-names">'+esc(state.names.join(' · '))+' 확인</div>':'<div class="receipt-hint">지도진이 확인 버튼을 누르면 확인 완료로 바뀝니다.</div>')+'</div>';
 }
+// 확인 자동 답장: checkedBy에서 만들어 보여 준다. 한 번뿐인 직접 답장(reply) 칸은 쓰지 않는다.
+function parentAutoReplyHtml(n){return parentNoticeAutoReplies(n,parentReceiptName).map(x=>'<div class="note" data-auto-reply style="margin-top:8px;padding:12px;border:1px solid var(--ok);border-radius:12px;background:var(--ok-soft);overflow-wrap:anywhere"><b style="color:var(--ok)">'+esc(x.name)+'</b> <span class="meta">자동 답장</span><div style="margin-top:4px;color:var(--ink)">'+esc(x.text)+'</div></div>').join('')}
 async function myNotices(key,box,mode='sent',visible=20,targetId=''){
   if(!box?.isConnected)return;const account=S.user?.uid;if(!account||auth.currentUser?.uid!==account)return;
   stopParentNoticeHistory();
@@ -2808,7 +2810,7 @@ async function myNotices(key,box,mode='sent',visible=20,targetId=''){
   function draw(l,fresh=true){
     if(!current())return;
     const sent=newestParentNotices(l);
-    const replies=sent.filter(validNoticeReply).sort((a,b)=>{const time=x=>{const t=x.reply.createdAt;return +(t?.toDate?.()||new Date(t||0))||0};return time(b)-time(a)});
+    const replies=sent.filter(n=>validNoticeReply(n)||parentNoticeAutoReplies(n,parentReceiptName).length).sort((a,b)=>{const time=x=>{const t=validNoticeReply(x)?.createdAt||x.createdAt;return +(t?.toDate?.()||new Date(t||0))||0};return time(b)-time(a)});
     const sorted=mode==='replies'?replies:sent,target=targetId&&sorted.find(n=>n.id===targetId);
     const list=target&&!sorted.slice(0,visible).includes(target)?[target,...sorted.filter(n=>n.id!==targetId).slice(0,visible-1)]:sorted.slice(0,visible);
     const canDelete=mode==='sent'&&parentNoticeOwnKey(key,account,S.user?.email);
@@ -2820,7 +2822,7 @@ async function myNotices(key,box,mode='sent',visible=20,targetId=''){
       const jump=latest.querySelector('[data-latest-history]');if(jump)jump.onclick=()=>{if(mode!=='sent')void myNotices(key,box,'sent');box.scrollIntoView({block:'start',behavior:'smooth'})};
     }
     box.innerHTML=tabs(replies.length)+'<div class="row"><h3 class="grow">'+heading+' ('+sorted.length+'건)</h3><button type="button" class="btn ghost sm" data-reload-notices>새로고침</button></div><div class="notice-live-state">'+esc(sync)+'</div>'+
-      (list.length?list.map(n=>'<div class="fitrow" data-parent-notice-id="'+esc(n.id)+'" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+parentReceiptHtml(n)+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'" '+(deleting||!fresh?'disabled':'')+'>삭제</button></div>':'')+'</div>').join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');
+      (list.length?list.map(n=>'<div class="fitrow" data-parent-notice-id="'+esc(n.id)+'" style="display:block"><b>'+esc(n.date||'')+' · '+esc(n.name||'')+' · '+esc(n.type||'')+'</b><div class="meta">보낸 시간: '+esc(noticeTime(n.createdAt))+'</div>'+parentReceiptHtml(n)+(n.memo?'<div class="meta" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(n.memo)+'</div>':'')+parentAutoReplyHtml(n)+noticeReplyHtml(n)+(canDelete&&n.key===key?'<div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn danger sm" data-parent-notice-delete="'+esc(n.id)+'" '+(deleting||!fresh?'disabled':'')+'>삭제</button></div>':'')+'</div>').join(''):'<div class="note">'+(mode==='replies'?'아직 받은 답장이 없어요.':'아직 보낸 알림이 없어요.')+'</div>')+(sorted.length>list.length?'<button type="button" class="btn ghost full" data-more-notices>더 보기 ('+list.length+'/'+sorted.length+'건)</button>':'');
     bind();
     if(fresh&&targetId&&!focused){focused=true;const el=[...box.querySelectorAll('[data-parent-notice-id]')].find(x=>x.dataset.parentNoticeId===targetId);if(el)focusPushCard(el);else toast('해당 답장이 없거나 삭제되었어요.')}
     box.querySelectorAll('[data-parent-notice-delete]').forEach(b=>b.onclick=async()=>{
