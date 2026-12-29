@@ -19,6 +19,6 @@ firebase.messaging().onBackgroundMessage(payload=>{
   const kind=data.kind||'parent';
   return self.registration.showNotification(notice.title,{
     body:notice.body,icon:'./icon-192.png',badge:'./badge-tri.png',
-    tag:data.eventId&&['broadcast','parent-reply','staff','signup'].includes(kind)?'eruda-'+kind+'-'+data.eventId:'eruda-'+kind,data:{kind,eventId:data.eventId||''}
+    tag:data.eventId&&['broadcast','parent-reply','staff','signup'].includes(kind)?'eruda-'+kind+'-'+data.eventId+(data.confirm?'-'+data.confirm:''):'eruda-'+kind,data:{kind,eventId:data.eventId||''}
   });
 });

@@ -30,7 +30,7 @@ export function replyPayload(token,uid,id){
   return {token,data:{kind:'parent-reply',recipientUid:uid,eventId:id},webpush:{headers:{TTL:'300',Urgency:'normal'}}};
 }
 const value=s=>s?.exists?s.data():null;
-async function approvedRecipient({db,auth},n){
+export async function approvedRecipient({db,auth},n){
   const uid=n.key,sid=n.sid;
   let account;try{account=await auth.getUser(uid)}catch(e){if(e.code==='auth/user-not-found')return false;throw e}
   const [gSnap,grantSnap]=await db.getAll(db.doc('guardians/'+uid),db.doc('grants/'+uid+'_'+sid));
