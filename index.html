@@ -489,6 +489,31 @@ if(location.protocol==='http:'&&!/^(localhost|127[.])/.test(location.hostname))l
 const toHalf=t=>{if(t&&t.type==='tel'){const v=t.value.normalize('NFKC').replace(/[^0-9-]/g,'');if(v!==t.value)t.value=v}};
 ['input','change','compositionend','blur'].forEach(ev=>document.addEventListener(ev,e=>toHalf(e.target),true));
 </script>
+<style>
+#featureBox{width:min(540px,94vw);max-height:88dvh;padding:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 20px 70px #0005}
+#featureBox[open]{display:flex;flex-direction:column}
+#featureBox::backdrop{background:#100710ad}
+body:has(#featureBox[open]){overflow:hidden}
+#featureBox .frHead,#featureBox .frBar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#featureBox .frHead{padding:14px 18px;border-bottom:1px solid var(--line);font-size:1.15rem}
+#featureBox .frContent{padding:16px 18px;overflow:auto;overscroll-behavior:contain}
+#featureBox details{border:1px solid var(--line);border-radius:15px;padding:14px;background:var(--bg)}
+#featureBox summary{font-weight:700;cursor:pointer}
+#featureBox label,#featureBox small{display:block;margin:12px 0;font-size:.88rem}
+#featureBox :is(input,textarea,select){display:block;width:100%;margin-top:6px;background:var(--card);color:var(--ink);font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px}
+#featureBox .frFile{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;margin:6px 0}
+#featureBox select{width:auto;margin:0;font-size:.9rem}
+#featureBox .frBar{margin:20px 0 8px}
+#featureBox article{padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#featureBox p{margin:6px 0;line-height:1.6;white-space:pre-wrap;font-size:.94rem}
+#featureBox .frMeta,#featureBox small,#featureBox .frEmpty{color:var(--muted)}
+#featureBox .frMeta{margin-bottom:10px;font-size:.82rem}
+#featureBox [data-state]{display:inline-block;padding:4px 9px;border-radius:20px;background:var(--bg);font-weight:700;margin-right:5px}
+#featureBox [data-state=pending],#featureBox [role=status]:not(:empty){background:var(--pri-soft);color:var(--pri)}
+#featureBox [data-state=approved],#featureBox [data-state=done]{background:var(--ok-soft);color:var(--ok)}
+#featureBox .frActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#featureBox [role=status]:not(:empty){padding:14px;font-size:.9rem}
+</style>
 </head>
 <body>
 <header><h1 id="title">성장 리포트</h1><button id="bell" class="hide" type="button" aria-label="지도진 관리">지도진</button><button id="home" class="hide">첫 화면</button><button id="pushOpt" class="hide" type="button">🔔 푸시 설정</button><button id="themeToggle" class="theme-toggle" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀️ 라이트모드</button><button id="logout" class="hide">로그아웃</button></header><button id="gateTheme" type="button" aria-label="라이트모드로 변경" title="라이트모드로 변경">☀️ 라이트모드</button><div id="testBar" hidden style="max-width:640px;margin:8px auto;padding:8px 12px"><div class="banner"><b>🧪 학부모 테스트 모드</b><div class="meta">본인 실험용 계정만 사용하세요. 알림·가입·가족 초대는 실제로 저장됩니다.</div><button type="button" id="testBack" class="btn ghost full" style="margin-top:6px">← 관리자 화면 돌아가기</button></div></div>
@@ -1005,9 +1030,10 @@ function openPushTarget(data){const hash=ErudaPush.targetHash(data);if(location.
 function focusPushCard(el){if(!el)return;for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView({block:'center',behavior:'smooth'});el.style.outline='2px solid #c6374b';setTimeout(()=>{el.style.outline=''},2200)}
 window.addEventListener('hashchange',()=>route());
 
-A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid)showAdminIntro=false;if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];S.ndate='';S.nall=false;masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
+A.onAuthStateChanged(auth,u=>{if(S.user?.uid!==u?.uid){document.querySelector('#featureBox')?.close();showAdminIntro=false;}if(S.user?.uid!==u?.uid){pushResetSession();document.querySelector('[data-broadcast-modal]')?.remove();stopNotices?.();stopNotices=undefined;noticeWatchUid=null;noticeGeneration++;noticeLoadState='idle';noticeLoadError='';noticeServerAt='';noticeDelta='';noticePendingCount=0;S.notices=[];S.ndate='';S.nall=false;masterReportsUid=null;parentDemo=null;loaded=false;S.owner=false;S.canNoticeWrite=false}S.user=u;route()});
 let stopParentReport;
 async function route(){
+  document.querySelector('#featureBox')?.close();
   if(inviting)return;
   stopParentNoticeHistory();
   stopParentReport?.();
@@ -3303,6 +3329,16 @@ function searchAllNoticeSheet(){
   }
   button.onclick=search;input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search()}});
 }
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('#openRequests')||!staffNoticeSession())return;
+  const uid=S.user.uid,owner=S.owner===true;
+  const current=()=>staffNoticeSession()&&S.user.uid===uid&&(S.owner===true)===owner;
+  const authorName=id=>id===uid?'나':staffDisplay(S.staff.find(x=>x.id===id)?.name)||'지도진';
+  try{
+    const {openRequests}=await import('./feature-requests.mjs');
+    openRequests({F,db,uid,owner,current,authorName,esc});
+  }catch{if(current())alert('건의함을 열지 못했습니다. 새로고침 후 다시 시도해 주세요.')}
+});
 function vNotices(){ // 알림은 일정 날짜별로 표시(기본 오늘, Asia/Seoul) — 여러 날 알림은 그날그날 한 건씩
   const {today,all:showAll,day}=noticeDateViewState();
   noticeRenderedDay=today;
@@ -3320,7 +3356,7 @@ function vNotices(){ // 알림은 일정 날짜별로 표시(기본 오늘, Asia
   const printedDates={};
   const listHtml=shown.map(x=>{let head='';if(showAll&&!printedDates[x.date]){printedDates[x.date]=true;head=`<div class="ndate-group"><b>${esc(dayLabel(x.date))}</b><span class="meta">${shown.filter(y=>y.date===x.date).length}건</span></div>`}return head+(isOwnerNotice(x)?staffNoticeRow(x):row(x,false))}).join('');
   const emptyText=noticeLoadState==='ready'?(showAll?'등록된 알림이 없어요.':'이 날짜에 등록된 알림이 없어요.'):noticeLoadState==='error'?'알림 조회에 실패했어요. 아래 새로고침을 눌러 주세요.':'알림을 확인 중이에요.';
-  return`${unreadNoticeToolbar()}<button type="button" class="btn ghost full" id="searchAllNotices" style="margin-bottom:8px">🔎 전체 알림 검색</button><a href="./shuttle.html" class="btn full shuttle-launch" id="openShuttle">🚐 차량운행 체크</a>${staffNoticeLaunchHtml()}${noticeDeleteToolbar()}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 ${showAll?'전체 알림':day===today?'오늘 알림':esc(dayLabel(day))}</h2><div class="today-date">${showAll?'모든 날짜 · 최신순':day===today?'오늘 · 그날그날 알림':day<today?'지난 날짜 알림':'예정 날짜 알림'}</div></div><div class="today-count">${shown.length}건</div></div><div class="notice-date-nav"><button type="button" class="btn ghost sm ndate-arrow" data-ndate="prev" aria-label="이전 날짜">◀</button><div class="ndate-label"><b>${showAll?'모든 날짜':esc(dayLabel(day))}</b><div class="meta">${showAll?'◀ ▶로 날짜별 보기':day===today?'오늘':'선택한 날짜'}</div></div><button type="button" class="btn ghost sm ndate-arrow" data-ndate="next" aria-label="다음 날짜">▶</button></div><div class="chips ndate-quick" role="group" aria-label="알림 날짜 선택">${noticeDateChips(dated,today,day,showAll)}<button type="button" class="chip ${showAll?'on':''}" data-ndate="all">전체</button></div><div class="today-summary"><b>미확인 ${unreadShown}건</b>${sum?' · '+esc(sum):''}</div>${listHtml||`<div class="empty">${emptyText}</div>`}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,false)).join('')}</div>`:''}
+  return`${unreadNoticeToolbar()}<button type="button" class="btn ghost full" id="searchAllNotices" style="margin-bottom:8px">🔎 전체 알림 검색</button><a href="./shuttle.html" class="btn full shuttle-launch" id="openShuttle">🚐 차량운행 체크</a>${staffNoticeLaunchHtml()}<button type="button" class="card staff-notice-launch" id="openRequests"><div class="grow"><b>💡 기능 건의함</b><div class="staff-total">${S.owner?'전체 건의 검토·승인':'새 건의 등록·내 건의 확인'}</div></div><span class="staff-arrow" aria-hidden="true">›</span></button>${noticeDeleteToolbar()}${broadcastOwner()?`<div class="card"><h2>${testBroadcast?'테스트 기기 공지':'전체 학부모 공지'}</h2>${broadcasts.maySend()?`<button class="btn full" type="button" id="parentBroadcast">${testBroadcast?'테스트 공지 작성':'전체 학부모 공지 작성'}</button>`:''}<button class="btn ghost full" type="button" style="margin-top:8px" id="broadcastHistory">${testBroadcast?'테스트 발송 내역':'전체 공지 발송 내역'}</button></div>`:''}<div class="card today-notices"><div class="today-head"><div><h2>📅 ${showAll?'전체 알림':day===today?'오늘 알림':esc(dayLabel(day))}</h2><div class="today-date">${showAll?'모든 날짜 · 최신순':day===today?'오늘 · 그날그날 알림':day<today?'지난 날짜 알림':'예정 날짜 알림'}</div></div><div class="today-count">${shown.length}건</div></div><div class="notice-date-nav"><button type="button" class="btn ghost sm ndate-arrow" data-ndate="prev" aria-label="이전 날짜">◀</button><div class="ndate-label"><b>${showAll?'모든 날짜':esc(dayLabel(day))}</b><div class="meta">${showAll?'◀ ▶로 날짜별 보기':day===today?'오늘':'선택한 날짜'}</div></div><button type="button" class="btn ghost sm ndate-arrow" data-ndate="next" aria-label="다음 날짜">▶</button></div><div class="chips ndate-quick" role="group" aria-label="알림 날짜 선택">${noticeDateChips(dated,today,day,showAll)}<button type="button" class="chip ${showAll?'on':''}" data-ndate="all">전체</button></div><div class="today-summary"><b>미확인 ${unreadShown}건</b>${sum?' · '+esc(sum):''}</div>${listHtml||`<div class="empty">${emptyText}</div>`}</div><details class="card notice-status-compact" ${noticeLoadState==='error'?'open':''}><summary>연결 상태 · 새로고침</summary><div class="row" style="margin-top:8px"><b class="grow">알림함 · ${noticeLoadState==='error'?'조회 실패':noticeLoadState==='loading'?'불러오는 중…':noticeLoadState==='ready'?'서버 연결':noticeLoadState==='cache'?'캐시 · 서버 확인 중':noticeLoadState==='pending'?'저장 대기':'연결 대기'}</b><button type="button" class="btn ghost sm" id="reloadNotices">새로고침</button></div><div class="meta">조회된 전체 알림 ${(S.notices||[]).length}건 · 지도진 공지 ${(S.notices||[]).filter(isOwnerNotice).length}건${noticePendingCount?' · 저장 대기 '+noticePendingCount+'건':''}</div>${noticeServerAt?'<div class="meta">서버 확인 '+esc(noticeServerAt)+' · '+esc(noticeDelta)+'</div>':''}${noticeLoadState==='error'?'<div class="note" style="color:var(--bad)">알림을 불러오지 못했어요. '+esc(noticeLoadError)+' · 다시 시도해 주세요.</div>':''}</details>${unclassified.length?`<div class="card"><h2>날짜 확인 필요 ${unclassified.length}건</h2><div class="note">일정 날짜가 없거나 형식이 달라 분류하지 못한 알림입니다. 숨기지 않고 표시합니다.</div>${unclassified.map(x=>isOwnerNotice(x)?staffNoticeRow(x):row(x,false)).join('')}</div>`:''}
    <div class="note">알림은 일정 날짜별로 표시돼요. 여러 날 알림은 그날그날 한 건씩 나타나고, ◀ ▶·날짜 칩·전체 보기로 다른 날짜 알림도 볼 수 있어요. 미확인 알림은 위쪽에서 모두 확인할 수 있고, 지도진 전달사항도 날짜별로 기록에 남아요.</div>`}
 document.addEventListener('click',async e=>{if(!isAdminPage()||!loaded||!S.user||auth.currentUser?.uid!==S.user.uid)return;
   if(e.target.closest('#parentBroadcast')){broadcasts.compose();return}
